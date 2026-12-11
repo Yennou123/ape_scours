@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import TYPE_CHECKING
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password
 from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+
+if TYPE_CHECKING:
+    from apps.accounts.models import User as UserModel
 
 #: Validity of an activation code, as required by AUTH-07.
 ACTIVATION_CODE_TTL = timedelta(hours=72)
@@ -77,12 +81,33 @@ class DoctorProfile(models.Model):
 
 
 class ActivationCode(models.Model):
-    """One-time, hashed activation code for a doctor account."""
+    """One-time, hashed activation code, for a doctor or a hospital administrator."""
 
+    class Purpose(models.TextChoices):
+        """Account type the code unlocks."""
+
+        DOCTOR = "doctor", _("Doctor")
+        HOSPITAL_ADMIN = "hospital_admin", _("Hospital administrator")
+
+    purpose = models.CharField(
+        _("purpose"),
+        max_length=20,
+        choices=Purpose.choices,
+        default=Purpose.DOCTOR,
+    )
     doctor = models.OneToOneField(
         DoctorProfile,
         on_delete=models.CASCADE,
         related_name="activation_code",
+        null=True,
+        blank=True,
+    )
+    hospital_admin = models.OneToOneField(
+        "HospitalAdminProfile",
+        on_delete=models.CASCADE,
+        related_name="activation_code",
+        null=True,
+        blank=True,
     )
     code_hash = models.CharField(_("code hash"), max_length=255)
     created_by = models.ForeignKey(
@@ -101,10 +126,45 @@ class ActivationCode(models.Model):
         indexes = [
             models.Index(fields=["used_at", "expires_at"], name="hospitals_code_usable_idx"),
         ]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(purpose="doctor", doctor__isnull=False, hospital_admin__isnull=True)
+                    | models.Q(
+                        purpose="hospital_admin",
+                        doctor__isnull=True,
+                        hospital_admin__isnull=False,
+                    )
+                ),
+                name="hospitals_code_single_target",
+            ),
+        ]
 
     def __str__(self) -> str:
         """Return the owner, never the code."""
-        return f"activation code for doctor #{self.doctor_id}"
+        return f"activation code for {self.purpose} #{self.target_profile_id}"
+
+    @property
+    def target_profile(self) -> DoctorProfile | HospitalAdminProfile:
+        """Return the profile awaiting activation."""
+        if self.purpose == self.Purpose.DOCTOR:
+            return self.doctor
+        return self.hospital_admin
+
+    @property
+    def target_profile_id(self) -> int | None:
+        """Return the identifier of the profile awaiting activation."""
+        return self.doctor_id if self.purpose == self.Purpose.DOCTOR else self.hospital_admin_id
+
+    @property
+    def target_user(self) -> UserModel:
+        """Return the account awaiting activation."""
+        return self.target_profile.user
+
+    @property
+    def target_hospital(self) -> Hospital:
+        """Return the hospital the future account belongs to."""
+        return self.target_profile.hospital
 
     @property
     def is_expired(self) -> bool:

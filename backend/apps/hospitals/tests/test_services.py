@@ -15,10 +15,13 @@ from apps.hospitals.models import ACTIVATION_CODE_TTL, ActivationCode, Hospital
 from apps.hospitals.services import (
     ActivationError,
     HospitalNotActive,
+    activate_account,
     activate_doctor,
+    activate_hospital_admin,
     create_hospital,
     deactivate_doctor,
     register_doctor,
+    register_hospital_admin,
     set_hospital_status,
 )
 
@@ -238,3 +241,97 @@ def test_failed_audit_rolls_back_status_change(
 def explode(*args, **kwargs) -> None:
     """Stand-in for a failing audit write."""
     raise RuntimeError("audit store unavailable")
+
+
+def test_register_hospital_admin_creates_an_inactive_account(
+    hospital: Hospital, super_admin: User
+) -> None:
+    """A new administrator cannot sign in before activation."""
+    profile, raw_code = register_hospital_admin(
+        super_admin,
+        hospital,
+        username="fictitious-admin-to-activate",
+        email="fictitious-admin@example.test",
+    )
+
+    assert profile.user.role == User.Role.HOSPITAL_ADMIN
+    assert profile.user.is_active is False
+    assert profile.user.has_usable_password() is False
+    assert profile.hospital == hospital
+
+    activation = ActivationCode.objects.get(hospital_admin=profile)
+    assert activation.purpose == ActivationCode.Purpose.HOSPITAL_ADMIN
+    assert raw_code not in activation.code_hash
+    assert activation.is_usable is True
+    assert AuditLog.objects.filter(action="hospital_admin.registered").exists()
+
+
+def test_register_hospital_admin_requires_an_active_hospital(
+    super_admin: User,
+) -> None:
+    """A pending hospital cannot receive an administrator."""
+    pending = create_hospital(super_admin, "Fictitious Pending Hospital")
+
+    with pytest.raises(HospitalNotActive):
+        register_hospital_admin(super_admin, pending, username="fictitious-blocked-admin")
+
+    assert User.objects.filter(role=User.Role.HOSPITAL_ADMIN).count() == 0
+
+
+def test_activate_hospital_admin_consumes_the_code(hospital: Hospital, super_admin: User) -> None:
+    """An administrator code activates the account exactly once."""
+    profile, raw_code = register_hospital_admin(
+        super_admin,
+        hospital,
+        username="fictitious-activated-admin",
+    )
+
+    activated = activate_hospital_admin(raw_code, PASSWORD)
+
+    activated.user.refresh_from_db()
+    assert activated.pk == profile.pk
+    assert activated.user.is_active is True
+    assert activated.user.check_password(PASSWORD) is True
+    assert ActivationCode.objects.get(hospital_admin=profile).used_at is not None
+    assert AuditLog.objects.filter(action="hospital_admin.activated").exists()
+
+
+def test_doctor_code_cannot_activate_a_hospital_admin(
+    hospital: Hospital, hospital_admin: User
+) -> None:
+    """A doctor code submitted to the administrator flow is refused, unconsumed."""
+    profile, raw_code = register(hospital, hospital_admin)
+
+    with pytest.raises(ActivationError):
+        activate_hospital_admin(raw_code, PASSWORD)
+
+    assert ActivationCode.objects.get(doctor=profile).used_at is None
+
+
+def test_admin_code_cannot_activate_a_doctor(hospital: Hospital, super_admin: User) -> None:
+    """An administrator code is refused by the doctor flow, unconsumed."""
+    admin_profile, raw_code = register_hospital_admin(
+        super_admin,
+        hospital,
+        username="fictitious-cross-admin",
+    )
+
+    with pytest.raises(ActivationError):
+        activate_doctor(raw_code, PASSWORD)
+
+    assert ActivationCode.objects.get(hospital_admin=admin_profile).used_at is None
+
+
+def test_activate_account_returns_the_role(
+    hospital: Hospital, hospital_admin: User, super_admin: User
+) -> None:
+    """The generic activation tells which account it enabled."""
+    _, doctor_code = register(hospital, hospital_admin)
+    _, admin_code = register_hospital_admin(
+        super_admin,
+        hospital,
+        username="fictitious-generic-admin",
+    )
+
+    assert activate_account(doctor_code, PASSWORD) == ActivationCode.Purpose.DOCTOR
+    assert activate_account(admin_code, PASSWORD) == ActivationCode.Purpose.HOSPITAL_ADMIN

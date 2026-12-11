@@ -16,25 +16,33 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.exceptions import ValidationError as DRFValidationError
+from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsHospitalAdmin, IsSuperAdmin
 from apps.audit.api import record_access
 from apps.hospitals.models import DoctorProfile, Hospital, HospitalAdminProfile
 from apps.hospitals.serializers import (
+    ActivationSerializer,
     DoctorCreateSerializer,
     DoctorReadSerializer,
+    HospitalAdminCreateSerializer,
+    HospitalAdminReadSerializer,
     HospitalCreateSerializer,
     HospitalSerializer,
     HospitalStatusSerializer,
 )
 from apps.hospitals.services import (
+    ActivationError,
     HospitalNotActive,
+    activate_account,
     create_hospital,
     deactivate_doctor,
     register_doctor,
+    register_hospital_admin,
     set_hospital_status,
 )
 
@@ -140,3 +148,65 @@ class HospitalDoctorDeactivateView(APIView):
 
         deactivate_doctor(request.user, profile)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class HospitalAdminCreateView(APIView):
+    """Super administrator: create an administrator for one hospital."""
+
+    permission_classes = [IsSuperAdmin]
+
+    def post(self, request: Request, pk: int) -> Response:
+        """Create an inactive administrator and return their one-time code."""
+        hospital = get_object_or_404(Hospital, pk=pk)
+        serializer = HospitalAdminCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            profile, raw_code = register_hospital_admin(
+                request.user,
+                hospital,
+                username=serializer.validated_data["username"],
+                email=serializer.validated_data["email"],
+            )
+        except HospitalNotActive as exc:
+            raise DRFValidationError({"detail": _("The hospital is not active.")}) from exc
+        except DjangoValidationError as exc:
+            raise DRFValidationError(exc.message_dict) from exc
+
+        return Response(
+            {
+                "admin": HospitalAdminReadSerializer(profile).data,
+                "activation_code": raw_code,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ActivationView(APIView):
+    """Public endpoint: consume a one-time activation code.
+
+    Rate limited: the code is the only secret, so guessing must stay costly.
+    """
+
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "activation"
+
+    def post(self, request: Request) -> Response:
+        """Activate the account the code belongs to."""
+        serializer = ActivationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            role = activate_account(
+                serializer.validated_data["code"],
+                serializer.validated_data["password"],
+            )
+        except ActivationError as exc:
+            raise DRFValidationError({"detail": _("Invalid or expired activation code.")}) from exc
+        except HospitalNotActive as exc:
+            raise DRFValidationError({"detail": _("The hospital is not active.")}) from exc
+        except DjangoValidationError as exc:
+            raise DRFValidationError({"password": exc.messages}) from exc
+
+        return Response({"role": role, "activated": True})

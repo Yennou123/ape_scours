@@ -3,16 +3,28 @@
 from __future__ import annotations
 
 import pytest
+from django.core.cache import cache
 from django.urls import reverse
 
 from apps.accounts.models import User
 from apps.audit.models import AuditLog
-from apps.hospitals.models import DoctorProfile, Hospital, HospitalAdminProfile
+from apps.hospitals.models import (
+    ActivationCode,
+    DoctorProfile,
+    Hospital,
+    HospitalAdminProfile,
+)
 from apps.hospitals.services import activate_doctor
 
 pytestmark = pytest.mark.django_db
 
 PASSWORD = "Quartz-Lantern-42!"
+
+
+@pytest.fixture(autouse=True)
+def clear_throttle_cache() -> None:
+    """Each test starts with a fresh activation throttle counter."""
+    cache.clear()
 
 
 @pytest.fixture
@@ -267,3 +279,218 @@ def test_duplicate_username_is_refused(admin_client) -> None:
 
     assert response.status_code == 400
     assert DoctorProfile.objects.count() == 0
+
+
+def test_super_admin_creates_a_hospital_admin(
+    client, super_admin: User, hospital: Hospital
+) -> None:
+    """The super administrator can create an administrator for an active hospital."""
+    client.force_login(super_admin)
+
+    response = client.post(
+        reverse("hospital-admin-create", kwargs={"pk": hospital.pk}),
+        data={"username": "fictitious-admin", "email": "fictitious-admin@example.test"},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["admin"]["is_active"] is False
+
+    profile = HospitalAdminProfile.objects.get(user__username="fictitious-admin")
+    assert profile.hospital == hospital
+    assert profile.user.is_active is False
+    assert AuditLog.objects.filter(action="hospital_admin.registered").exists()
+
+    activation = client.post(
+        reverse("activate"),
+        data={"code": body["activation_code"], "password": PASSWORD},
+        content_type="application/json",
+    )
+
+    assert activation.status_code == 200
+    assert activation.json() == {"role": "hospital_admin", "activated": True}
+    profile.user.refresh_from_db()
+    assert profile.user.is_active is True
+    assert AuditLog.objects.filter(action="hospital_admin.activated").exists()
+
+
+@pytest.mark.parametrize(
+    "role",
+    [User.Role.PATIENT, User.Role.DOCTOR, User.Role.HOSPITAL_ADMIN],
+)
+def test_only_super_admin_creates_hospital_admins(client, hospital: Hospital, role: str) -> None:
+    """No other role may create an administrator account."""
+    user = User.objects.create_user(
+        username=f"fictitious-{role}-creator",
+        password=PASSWORD,
+        role=role,
+    )
+    if role == User.Role.HOSPITAL_ADMIN:
+        HospitalAdminProfile.objects.create(user=user, hospital=hospital)
+    client.force_login(user)
+
+    response = client.post(
+        reverse("hospital-admin-create", kwargs={"pk": hospital.pk}),
+        data={"username": "fictitious-forbidden-admin"},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 403
+    assert User.objects.filter(username="fictitious-forbidden-admin").exists() is False
+
+
+def test_hospital_admin_of_pending_hospital_is_refused(
+    client, super_admin: User, hospital: Hospital
+) -> None:
+    """An administrator cannot be created for a hospital awaiting validation."""
+    hospital.status = Hospital.Status.PENDING
+    hospital.save(update_fields=["status"])
+    client.force_login(super_admin)
+
+    response = client.post(
+        reverse("hospital-admin-create", kwargs={"pk": hospital.pk}),
+        data={"username": "fictitious-pending-admin"},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 400
+    assert User.objects.filter(username="fictitious-pending-admin").exists() is False
+
+
+def test_hospital_admin_creation_unknown_hospital(client, super_admin: User) -> None:
+    """An unknown hospital identifier is a 404."""
+    client.force_login(super_admin)
+
+    response = client.post(
+        reverse("hospital-admin-create", kwargs={"pk": 999999}),
+        data={"username": "fictitious-orphan-admin"},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 404
+
+
+def test_activation_unknown_code_is_generic(client) -> None:
+    """An unknown code is refused without revealing anything."""
+    response = client.post(
+        reverse("activate"),
+        data={"code": "ZZZZ-ZZZZ-ZZZZ", "password": PASSWORD},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid or expired activation code."
+
+
+def test_activation_expired_code_is_refused(client, super_admin: User, hospital: Hospital) -> None:
+    """An expired code cannot activate an account."""
+    client.force_login(super_admin)
+    response = client.post(
+        reverse("hospital-admin-create", kwargs={"pk": hospital.pk}),
+        data={"username": "fictitious-expired-admin"},
+        content_type="application/json",
+    )
+    raw_code = response.json()["activation_code"]
+    ActivationCode.objects.update(expires_at="2000-01-01T00:00:00Z")
+
+    client.logout()
+    activation = client.post(
+        reverse("activate"),
+        data={"code": raw_code, "password": PASSWORD},
+        content_type="application/json",
+    )
+
+    assert activation.status_code == 400
+    assert User.objects.get(username="fictitious-expired-admin").is_active is False
+
+
+def test_activation_weak_password_keeps_the_code_unused(
+    client, super_admin: User, hospital: Hospital
+) -> None:
+    """Password policy is enforced before consuming the code."""
+    client.force_login(super_admin)
+    response = client.post(
+        reverse("hospital-admin-create", kwargs={"pk": hospital.pk}),
+        data={"username": "fictitious-weak-admin"},
+        content_type="application/json",
+    )
+    raw_code = response.json()["activation_code"]
+
+    client.logout()
+    activation = client.post(
+        reverse("activate"),
+        data={"code": raw_code, "password": "123456"},
+        content_type="application/json",
+    )
+
+    assert activation.status_code == 400
+    assert "password" in activation.json()
+    assert ActivationCode.objects.get().used_at is None
+
+
+def test_activation_of_a_doctor_through_the_public_endpoint(
+    client, hospital_admin: User, hospital: Hospital
+) -> None:
+    """A doctor code is accepted by the same endpoint."""
+    client.force_login(hospital_admin)
+    created = client.post(
+        reverse("hospital-doctors"),
+        data={"username": "fictitious-doctor-to-activate"},
+        content_type="application/json",
+    )
+    raw_code = created.json()["activation_code"]
+
+    client.logout()
+    activation = client.post(
+        reverse("activate"),
+        data={"code": raw_code, "password": PASSWORD},
+        content_type="application/json",
+    )
+
+    assert activation.status_code == 200
+    assert activation.json()["role"] == "doctor"
+    assert User.objects.get(username="fictitious-doctor-to-activate").is_active is True
+
+
+def test_activation_of_a_suspended_hospital_is_refused(
+    client, super_admin: User, hospital: Hospital
+) -> None:
+    """Suspending the hospital blocks pending activations."""
+    client.force_login(super_admin)
+    response = client.post(
+        reverse("hospital-admin-create", kwargs={"pk": hospital.pk}),
+        data={"username": "fictitious-suspended-admin"},
+        content_type="application/json",
+    )
+    raw_code = response.json()["activation_code"]
+
+    hospital.status = Hospital.Status.SUSPENDED
+    hospital.save(update_fields=["status"])
+
+    client.logout()
+    activation = client.post(
+        reverse("activate"),
+        data={"code": raw_code, "password": PASSWORD},
+        content_type="application/json",
+    )
+
+    assert activation.status_code == 400
+    assert User.objects.get(username="fictitious-suspended-admin").is_active is False
+
+
+def test_activation_is_rate_limited(client) -> None:
+    """Repeated guesses are throttled."""
+    url = reverse("activate")
+
+    statuses = [
+        client.post(
+            url,
+            data={"code": "ZZZZ-ZZZZ-ZZZZ", "password": PASSWORD},
+            content_type="application/json",
+        ).status_code
+        for _ in range(6)
+    ]
+
+    assert statuses[:5] == [400] * 5
+    assert statuses[5] == 429

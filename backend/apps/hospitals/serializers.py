@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
-from apps.hospitals.models import DoctorProfile, Hospital
+from apps.hospitals.models import DoctorProfile, Hospital, HospitalAdminProfile
 
 
 class HospitalSerializer(serializers.ModelSerializer):
@@ -50,3 +50,30 @@ class DoctorCreateSerializer(serializers.Serializer):
 
     username = serializers.CharField(max_length=150)
     email = serializers.EmailField(required=False, allow_blank=True, default="")
+
+
+class HospitalAdminReadSerializer(serializers.ModelSerializer):
+    """Read a hospital administrator account."""
+
+    username = serializers.CharField(source="user.username", read_only=True)
+    email = serializers.EmailField(source="user.email", read_only=True)
+    is_active = serializers.BooleanField(source="user.is_active", read_only=True)
+
+    class Meta:
+        model = HospitalAdminProfile
+        fields = ("id", "username", "email", "is_active", "created_at")
+        read_only_fields = fields
+
+
+class HospitalAdminCreateSerializer(serializers.Serializer):
+    """Validate the creation of a hospital administrator account."""
+
+    username = serializers.CharField(max_length=150)
+    email = serializers.EmailField(required=False, allow_blank=True, default="")
+
+
+class ActivationSerializer(serializers.Serializer):
+    """Validate a one-time activation submission."""
+
+    code = serializers.CharField(max_length=32, trim_whitespace=True)
+    password = serializers.CharField(write_only=True, trim_whitespace=False)

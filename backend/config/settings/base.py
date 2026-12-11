@@ -157,6 +157,10 @@ PASSWORD_HASHERS = [
 # Deny by default: every DRF view must opt in explicitly.
 REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_THROTTLE_RATES": {
+        # One-time activation codes are the only secret: keep guessing costly.
+        "activation": "5/min",
+    },
 }
 
 LANGUAGE_CODE = "fr-fr"
