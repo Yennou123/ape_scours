@@ -6,6 +6,16 @@ import pytest
 from django.urls import reverse
 
 from apps.accounts.models import User
+from apps.audit.models import AuditLog
+from apps.audit.services import verify_chain
+from apps.patients.api import (
+    ACTION_CREATE,
+    ACTION_DELETE,
+    ACTION_DENIED,
+    ACTION_LIST,
+    ACTION_READ,
+    ACTION_UPDATE,
+)
 from apps.patients.models import MedicalEntry
 from apps.patients.services import add_entry, get_or_create_profile
 
@@ -176,3 +186,95 @@ def test_anonymous_is_refused(client) -> None:
     response = client.get(reverse("patient-entries"))
 
     assert response.status_code in {401, 403}
+
+
+def test_list_is_journalised(auth_client, patient: User) -> None:
+    """Reading the list writes one audit entry for the caller."""
+    auth_client.get(reverse("patient-entries"))
+
+    log = AuditLog.objects.get()
+    assert log.action == ACTION_LIST
+    assert log.actor_id == patient.pk
+    assert log.actor_role == User.Role.PATIENT
+    assert log.target_type == "medical_entry"
+
+
+def test_create_is_journalised(auth_client) -> None:
+    """Creating an entry is journalised."""
+    auth_client.post(
+        reverse("patient-entries"),
+        data={"entry_type": MedicalEntry.EntryType.ALLERGY, "payload": ALLERGY},
+        content_type="application/json",
+    )
+
+    assert AuditLog.objects.get().action == ACTION_CREATE
+
+
+def test_read_update_delete_are_journalised(auth_client, patient: User) -> None:
+    """Each detail operation leaves its own trace, linked to the entry."""
+    entry = add_entry(get_or_create_profile(patient), MedicalEntry.EntryType.ALLERGY, ALLERGY)
+    detail = reverse("patient-entry-detail", kwargs={"uid": entry.uid})
+
+    auth_client.get(detail)
+    auth_client.patch(detail, data={"include_in_emergency": True}, content_type="application/json")
+    auth_client.delete(detail)
+
+    logs = list(AuditLog.objects.order_by("id"))
+    assert [log.action for log in logs] == [ACTION_READ, ACTION_UPDATE, ACTION_DELETE]
+    assert {log.target_id for log in logs} == {str(entry.uid)}
+
+
+def test_denied_access_is_journalised(auth_client, other_patient: User) -> None:
+    """Probing another patient's entry is refused and journalised."""
+    entry = add_entry(get_or_create_profile(other_patient), MedicalEntry.EntryType.ALLERGY, ALLERGY)
+
+    response = auth_client.get(reverse("patient-entry-detail", kwargs={"uid": entry.uid}))
+
+    assert response.status_code == 404
+    log = AuditLog.objects.get()
+    assert log.action == ACTION_DENIED
+    assert log.target_id == str(entry.uid)
+
+
+def test_audit_failure_refuses_reads(auth_client, patient: User, monkeypatch) -> None:
+    """When the audit write fails, no medical data is returned."""
+    add_entry(get_or_create_profile(patient), MedicalEntry.EntryType.ALLERGY, ALLERGY)
+    monkeypatch.setattr("apps.audit.api.record_event", explode)
+
+    response = auth_client.get(reverse("patient-entries"))
+
+    assert response.status_code == 503
+    assert "payload" not in response.content.decode()
+    assert AuditLog.objects.count() == 0
+
+
+def test_audit_failure_prevents_writes(auth_client, monkeypatch) -> None:
+    """When the audit write fails, nothing is created."""
+    monkeypatch.setattr("apps.audit.api.record_event", explode)
+
+    response = auth_client.post(
+        reverse("patient-entries"),
+        data={"entry_type": MedicalEntry.EntryType.ALLERGY, "payload": ALLERGY},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 503
+    assert MedicalEntry.objects.count() == 0
+
+
+def test_chain_remains_valid_after_operations(auth_client, patient: User) -> None:
+    """A normal session leaves an unbroken chain."""
+    entry = add_entry(get_or_create_profile(patient), MedicalEntry.EntryType.ALLERGY, ALLERGY)
+    detail = reverse("patient-entry-detail", kwargs={"uid": entry.uid})
+
+    auth_client.get(reverse("patient-entries"))
+    auth_client.get(detail)
+    auth_client.patch(detail, data={"include_in_emergency": True}, content_type="application/json")
+
+    assert AuditLog.objects.count() == 3
+    assert verify_chain() is None
+
+
+def explode(*args, **kwargs) -> None:
+    """Stand-in for a failing audit write."""
+    raise RuntimeError("audit store unavailable")
