@@ -160,6 +160,9 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         # One-time activation codes are the only secret: keep guessing costly.
         "activation": "5/min",
+        # Share codes are short-lived secrets too.
+        "share_redeem": "10/min",
+        "emergency_access": "10/min",
     },
 }
 

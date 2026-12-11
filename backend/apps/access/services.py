@@ -12,6 +12,7 @@ from datetime import timedelta
 
 from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.utils import timezone
 
 from apps.access.models import (
@@ -147,6 +148,15 @@ def create_emergency_access(
     if len(comment) > 500:
         raise ValueError("The comment is too long.")
 
+    now = timezone.now()
+    # An expired access no longer counts as open: close it for the history.
+    EmergencyAccess.objects.filter(
+        doctor=doctor,
+        patient=patient,
+        ended_at__isnull=True,
+        expires_at__lte=now,
+    ).update(ended_at=F("expires_at"))
+
     try:
         with transaction.atomic():
             access = EmergencyAccess.objects.create(
@@ -154,7 +164,7 @@ def create_emergency_access(
                 patient=patient,
                 reason=reason,
                 comment=comment,
-                expires_at=timezone.now() + EMERGENCY_ACCESS_TTL,
+                expires_at=now + EMERGENCY_ACCESS_TTL,
             )
     except IntegrityError as exc:
         # The partial unique constraint refuses two open accesses at once.

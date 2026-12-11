@@ -162,3 +162,19 @@ def test_access_history_survives_patient_deletion(
 def explode(*args, **kwargs) -> None:
     """Stand-in for a failing audit write."""
     raise RuntimeError("audit store unavailable")
+
+
+def test_expired_access_is_closed_and_replaced(
+    doctor: DoctorProfile, patient_profile: PatientProfile
+) -> None:
+    """An expired access is archived when a new one is opened."""
+    access = open_access(doctor, patient_profile)
+    expired_at = timezone.now() - timedelta(minutes=1)
+    EmergencyAccess.objects.filter(pk=access.pk).update(expires_at=expired_at)
+
+    reopened = open_access(doctor, patient_profile)
+
+    access.refresh_from_db()
+    assert access.ended_at == access.expires_at
+    assert access.is_open is False
+    assert reopened.pk != access.pk

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
-from apps.access.models import ShareGrant
+from apps.access.models import EmergencyAccess, ShareGrant
 
 
 class ShareGrantSerializer(serializers.ModelSerializer):
@@ -36,3 +36,22 @@ class ShareGrantCreateSerializer(serializers.Serializer):
 
     scope = serializers.ChoiceField(choices=ShareGrant.Scope.choices)
     ttl_minutes = serializers.IntegerField(min_value=1, max_value=1440, default=15)
+
+
+class ShareRedeemSerializer(serializers.Serializer):
+    """Validate the redemption of a share code."""
+
+    code = serializers.CharField(max_length=32, trim_whitespace=True)
+
+
+class EmergencyAccessCreateSerializer(serializers.Serializer):
+    """Validate a break-glass access request."""
+
+    card_token = serializers.CharField(max_length=64, trim_whitespace=True)
+    reason = serializers.ChoiceField(choices=EmergencyAccess.Reason.choices)
+    comment = serializers.CharField(
+        max_length=500,
+        required=False,
+        allow_blank=True,
+        default="",
+    )

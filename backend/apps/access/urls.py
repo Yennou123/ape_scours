@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from django.urls import path
 
-from apps.access.api import PatientShareListCreateView, PatientShareRevokeView
+from apps.access.api import (
+    DoctorEmergencyAccessCloseView,
+    DoctorEmergencyAccessCreateView,
+    DoctorPatientEntriesView,
+    DoctorShareRedeemView,
+    PatientShareListCreateView,
+    PatientShareRevokeView,
+)
 
 urlpatterns = [
     path("patient/shares/", PatientShareListCreateView.as_view(), name="patient-shares"),
@@ -12,5 +19,25 @@ urlpatterns = [
         "patient/shares/<int:pk>/revoke/",
         PatientShareRevokeView.as_view(),
         name="patient-share-revoke",
+    ),
+    path(
+        "doctor/shares/redeem/",
+        DoctorShareRedeemView.as_view(),
+        name="doctor-share-redeem",
+    ),
+    path(
+        "doctor/patients/<int:patient_id>/entries/",
+        DoctorPatientEntriesView.as_view(),
+        name="doctor-patient-entries",
+    ),
+    path(
+        "doctor/emergency-access/",
+        DoctorEmergencyAccessCreateView.as_view(),
+        name="doctor-emergency-access",
+    ),
+    path(
+        "doctor/emergency-access/<int:pk>/close/",
+        DoctorEmergencyAccessCloseView.as_view(),
+        name="doctor-emergency-access-close",
     ),
 ]
