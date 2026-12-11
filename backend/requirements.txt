@@ -1,0 +1,18 @@
+# Backend dependencies for APE-scours (prototype).
+# Versions are bounded, not pinned: review and pin before a pilot deployment.
+
+Django>=5.2,<5.3
+djangorestframework>=3.16,<4
+psycopg[binary]>=3.2,<4
+argon2-cffi>=25.1,<26
+cryptography>=50,<52
+pyotp>=2.9,<3
+webauthn>=2.7,<3
+python-dotenv>=1.1,<2
+
+# Quality and test tooling
+pytest>=9.0.3,<10
+pytest-django>=4.11,<5
+ruff>=0.13,<1
+bandit>=1.8,<2
+pip-audit>=2.9,<3
