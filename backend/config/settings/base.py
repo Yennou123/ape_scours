@@ -73,6 +73,15 @@ if SECRET_KEY is None:
         "and set a random value."
     )
 
+# Base64-encoded 32-byte key encapsulating every patient data key.
+MASTER_KEY = env("MASTER_KEY")
+if MASTER_KEY is None:
+    raise ImproperlyConfigured(
+        "The MASTER_KEY environment variable is required. Generate it with: "
+        'python -c "import base64, secrets; '
+        'print(base64.b64encode(secrets.token_bytes(32)).decode())"'
+    )
+
 DEBUG = env_bool("DEBUG", False)
 
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", ["localhost", "127.0.0.1"])
