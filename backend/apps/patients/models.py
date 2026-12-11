@@ -1,0 +1,101 @@
+"""Patient profile and encrypted medical entries."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from django.conf import settings
+from django.db import models
+from django.utils.translation import gettext_lazy as _
+
+from apps.patients import crypto
+
+
+class PatientProfile(models.Model):
+    """Medical file owner.
+
+    The per-patient data key is stored encrypted by the master key, so the
+    database alone never holds a usable key.
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="patient_profile",
+        limit_choices_to={"role": "patient"},
+    )
+    wrapped_data_key = models.CharField(_("wrapped data key"), max_length=255, editable=False)
+    created_at = models.DateTimeField(_("created at"), auto_now_add=True)
+    updated_at = models.DateTimeField(_("updated at"), auto_now=True)
+
+    class Meta:
+        verbose_name = _("patient profile")
+        verbose_name_plural = _("patient profiles")
+
+    def __str__(self) -> str:
+        """Return a neutral identification of the profile."""
+        return f"patient profile #{self.pk}"
+
+    def get_data_key(self) -> bytes:
+        """Return the decrypted per-patient data key."""
+        return crypto.unwrap_data_key(self.wrapped_data_key)
+
+
+class MedicalEntry(models.Model):
+    """One medical fact, stored as an encrypted JSON payload.
+
+    The plaintext payload never reaches the database: ``payload`` must hold a
+    versioned ciphertext produced by :mod:`apps.patients.crypto`. Reads must go
+    through :func:`apps.patients.services.read_entry`.
+    """
+
+    class EntryType(models.TextChoices):
+        """Kinds of entries a patient can record."""
+
+        BLOOD_GROUP = "blood_group", _("Blood group")
+        ALLERGY = "allergy", _("Allergy")
+        CONDITION = "condition", _("Chronic condition")
+        MEDICATION = "medication", _("Ongoing medication")
+        HISTORY = "history", _("Medical history")
+        EMERGENCY_CONTACT = "emergency_contact", _("Emergency contact")
+
+    uid = models.UUIDField(_("uid"), default=uuid.uuid4, unique=True, editable=False)
+    patient = models.ForeignKey(
+        PatientProfile,
+        on_delete=models.CASCADE,
+        related_name="entries",
+        verbose_name=_("patient"),
+    )
+    entry_type = models.CharField(
+        _("entry type"),
+        max_length=32,
+        choices=EntryType.choices,
+        db_index=True,
+    )
+    payload = models.TextField(_("encrypted payload"))
+    include_in_emergency = models.BooleanField(
+        _("include in emergency sheet"),
+        default=False,
+        help_text=_("Whether this entry appears on the emergency sheet."),
+    )
+    created_at = models.DateTimeField(_("created at"), auto_now_add=True)
+    updated_at = models.DateTimeField(_("updated at"), auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        verbose_name = _("medical entry")
+        verbose_name_plural = _("medical entries")
+        indexes = [
+            models.Index(fields=["patient", "entry_type"], name="patients_entry_lookup_idx"),
+        ]
+
+    def __str__(self) -> str:
+        """Return the type and owner, never the payload."""
+        return f"{self.get_entry_type_display()} of patient #{self.patient_id}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Refuse to persist anything that is not an encrypted payload."""
+        if not isinstance(self.payload, str) or not self.payload.startswith(crypto.PREFIX):
+            raise ValueError("Medical entries must store an encrypted payload.")
+        super().save(*args, **kwargs)

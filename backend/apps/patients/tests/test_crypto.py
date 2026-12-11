@@ -14,12 +14,6 @@ TEST_MASTER_KEY = base64.b64encode(b"m" * crypto.KEY_SIZE).decode("ascii")
 AAD = crypto.build_aad("patient", 1, "medical_entry", "payload")
 
 
-@pytest.fixture(autouse=True)
-def configured_master_key(settings) -> None:
-    """Provide a deterministic master key for every test."""
-    settings.MASTER_KEY = TEST_MASTER_KEY
-
-
 @pytest.fixture
 def data_key() -> bytes:
     """Return a fresh patient data key."""
