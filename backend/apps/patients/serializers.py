@@ -1,0 +1,44 @@
+"""Serializers for patient medical entries.
+
+Writes take a plaintext JSON object; reads decrypt through the service
+layer. The stored ciphertext is never exposed.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from django.utils.translation import gettext_lazy as _
+from rest_framework import serializers
+
+from apps.patients.models import MedicalEntry
+from apps.patients.services import read_entry
+
+
+class MedicalEntryWriteSerializer(serializers.Serializer):
+    """Validate an incoming entry before encryption."""
+
+    entry_type = serializers.ChoiceField(choices=MedicalEntry.EntryType.choices)
+    payload = serializers.JSONField()
+    include_in_emergency = serializers.BooleanField(default=False)
+
+    def validate_payload(self, value: Any) -> dict[str, Any]:
+        """Accept JSON objects only."""
+        if not isinstance(value, dict):
+            raise serializers.ValidationError(_("The payload must be a JSON object."))
+        return value
+
+
+class MedicalEntryReadSerializer(serializers.Serializer):
+    """Expose an entry, decrypting its payload for the caller."""
+
+    uid = serializers.UUIDField(read_only=True)
+    entry_type = serializers.CharField(read_only=True)
+    payload = serializers.SerializerMethodField()
+    include_in_emergency = serializers.BooleanField(read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
+    updated_at = serializers.DateTimeField(read_only=True)
+
+    def get_payload(self, entry: MedicalEntry) -> dict[str, Any]:
+        """Return the decrypted payload."""
+        return read_entry(entry)
