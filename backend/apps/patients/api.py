@@ -19,8 +19,18 @@ from rest_framework.views import APIView
 from apps.accounts.permissions import IsPatient
 from apps.audit.api import record_access
 from apps.patients.models import MedicalEntry
-from apps.patients.serializers import MedicalEntryReadSerializer, MedicalEntryWriteSerializer
-from apps.patients.services import add_entry, get_or_create_profile, update_entry
+from apps.patients.serializers import (
+    EmergencyCardSerializer,
+    MedicalEntryReadSerializer,
+    MedicalEntryWriteSerializer,
+)
+from apps.patients.services import (
+    add_entry,
+    get_or_create_card,
+    get_or_create_profile,
+    regenerate_card,
+    update_entry,
+)
 
 TARGET_TYPE = "medical_entry"
 
@@ -30,6 +40,7 @@ ACTION_READ = "patient.entry.read"
 ACTION_UPDATE = "patient.entry.update"
 ACTION_DELETE = "patient.entry.delete"
 ACTION_DENIED = "patient.entry.denied"
+ACTION_CARD_READ = "patient.card.read"
 
 
 class PatientEntryListCreateView(APIView):
@@ -116,3 +127,23 @@ class PatientEntryDetailView(APIView):
         except Http404:
             record_access(request.user, ACTION_DENIED, target_type=TARGET_TYPE, target_id=str(uid))
             raise
+
+
+class PatientEmergencyCardView(APIView):
+    """Read or regenerate the caller's emergency card."""
+
+    permission_classes = [IsPatient]
+
+    def get(self, request: Request) -> Response:
+        """Return the card, journalised before the token is displayed."""
+        record_access(request.user, ACTION_CARD_READ, target_type="emergency_card")
+
+        profile = get_or_create_profile(request.user)
+        card = get_or_create_card(profile)
+        return Response(EmergencyCardSerializer(card).data)
+
+    def post(self, request: Request) -> Response:
+        """Regenerate the card, invalidating the previous token."""
+        profile = get_or_create_profile(request.user)
+        card = regenerate_card(profile)
+        return Response(EmergencyCardSerializer(card).data)

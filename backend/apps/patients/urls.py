@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from django.urls import path
 
-from apps.patients.api import PatientEntryDetailView, PatientEntryListCreateView
+from apps.patients.api import (
+    PatientEmergencyCardView,
+    PatientEntryDetailView,
+    PatientEntryListCreateView,
+)
 
 urlpatterns = [
     path("patient/entries/", PatientEntryListCreateView.as_view(), name="patient-entries"),
@@ -12,5 +16,10 @@ urlpatterns = [
         "patient/entries/<uuid:uid>/",
         PatientEntryDetailView.as_view(),
         name="patient-entry-detail",
+    ),
+    path(
+        "patient/emergency-card/",
+        PatientEmergencyCardView.as_view(),
+        name="patient-emergency-card",
     ),
 ]

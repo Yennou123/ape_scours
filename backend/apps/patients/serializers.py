@@ -42,3 +42,11 @@ class MedicalEntryReadSerializer(serializers.Serializer):
     def get_payload(self, entry: MedicalEntry) -> dict[str, Any]:
         """Return the decrypted payload."""
         return read_entry(entry)
+
+
+class EmergencyCardSerializer(serializers.Serializer):
+    """Expose the opaque card identifier."""
+
+    token = serializers.CharField(read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
+    updated_at = serializers.DateTimeField(read_only=True)
