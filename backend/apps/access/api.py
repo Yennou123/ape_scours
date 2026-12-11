@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -18,6 +19,7 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.exceptions import ValidationError as DRFValidationError
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -26,6 +28,7 @@ from rest_framework.views import APIView
 from apps.access.models import EmergencyAccess, ShareGrant
 from apps.access.serializers import (
     EmergencyAccessCreateSerializer,
+    JournalEntrySerializer,
     ShareGrantCreateSerializer,
     ShareGrantSerializer,
     ShareRedeemSerializer,
@@ -41,6 +44,7 @@ from apps.access.services import (
 )
 from apps.accounts.permissions import IsDoctor, IsPatient
 from apps.audit.api import record_access
+from apps.audit.models import AuditLog
 from apps.hospitals.models import DoctorProfile
 from apps.patients.models import EmergencyCard, MedicalEntry
 from apps.patients.serializers import MedicalEntryReadSerializer
@@ -262,3 +266,43 @@ class DoctorEmergencyAccessCloseView(APIView):
                 "ended_at": access.ended_at,
             }
         )
+
+
+class JournalPagination(PageNumberPagination):
+    """Bounded pagination for the patient journal."""
+
+    page_size = 50
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+
+class PatientJournalView(APIView):
+    """Patient: read the journal of every access concerning them."""
+
+    permission_classes = [IsPatient]
+    pagination_class = JournalPagination
+
+    def get(self, request: Request) -> Response:
+        """Return the patient's own events, newest first."""
+        record_access(request.user, "patient.journal.read", target_type="audit_log")
+
+        profile = get_or_create_profile(request.user)
+        grant_ids = [
+            str(pk)
+            for pk in ShareGrant.objects.filter(patient=profile).values_list("pk", flat=True)
+        ]
+        card_id = EmergencyCard.objects.filter(patient=profile).values_list("pk", flat=True).first()
+
+        conditions = (
+            Q(actor_id=request.user.pk)
+            | Q(target_type="patient", target_id=str(profile.pk))
+            | Q(target_type=TARGET_TYPE, target_id__in=grant_ids)
+        )
+        if card_id is not None:
+            conditions |= Q(target_type="emergency_card", target_id=str(card_id))
+
+        entries = AuditLog.objects.filter(conditions).order_by("-created_at", "-id")
+        paginator = self.pagination_class()
+        page = paginator.paginate_queryset(entries, request, view=self)
+        serializer = JournalEntrySerializer(page, many=True)
+        return paginator.get_paginated_response(serializer.data)

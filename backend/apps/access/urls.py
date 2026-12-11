@@ -9,6 +9,7 @@ from apps.access.api import (
     DoctorEmergencyAccessCreateView,
     DoctorPatientEntriesView,
     DoctorShareRedeemView,
+    PatientJournalView,
     PatientShareListCreateView,
     PatientShareRevokeView,
 )
@@ -20,6 +21,7 @@ urlpatterns = [
         PatientShareRevokeView.as_view(),
         name="patient-share-revoke",
     ),
+    path("patient/journal/", PatientJournalView.as_view(), name="patient-journal"),
     path(
         "doctor/shares/redeem/",
         DoctorShareRedeemView.as_view(),

@@ -55,3 +55,27 @@ class EmergencyAccessCreateSerializer(serializers.Serializer):
         allow_blank=True,
         default="",
     )
+
+
+class JournalEntrySerializer(serializers.Serializer):
+    """Read one audit entry as seen by the patient.
+
+    Raw action codes are returned so the interface can translate them; no
+    medical payload and no technical metadata is exposed.
+    """
+
+    created_at = serializers.DateTimeField(read_only=True)
+    action = serializers.CharField(read_only=True)
+    actor_role = serializers.CharField(read_only=True)
+    target_type = serializers.CharField(read_only=True)
+    target_id = serializers.CharField(read_only=True)
+    category = serializers.SerializerMethodField()
+
+    def get_category(self, log) -> str:
+        """Group the event for the patient interface."""
+        action = log.action
+        if action.startswith(("emergency", "doctor.emergency")):
+            return "emergency"
+        if action.startswith(("share", "patient.share", "doctor.share")):
+            return "share"
+        return "account"
