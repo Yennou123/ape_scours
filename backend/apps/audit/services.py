@@ -22,6 +22,9 @@ if TYPE_CHECKING:
 
 MAX_FIELD_LENGTH = 64
 
+#: Session-independent lock key serialising every append on PostgreSQL.
+CHAIN_LOCK_ID = 0x4150455F41554449  # "APE_AUDI"
+
 #: Hashed fields, in a fixed order. Changing this list invalidates the chain.
 HASHED_FIELDS = (
     "prev_hash",
@@ -59,6 +62,18 @@ def compute_entry_hash(entry: AuditLog, prev_hash: str) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def _lock_chain() -> None:
+    """Serialise appenders for the current transaction.
+
+    A row lock cannot protect the first insertion (there is no row yet), so
+    PostgreSQL appends take a transaction-scoped advisory lock. On other
+    backends (SQLite in development) the database itself is single-writer.
+    """
+    if connection.vendor == "postgresql":
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(%s)", [CHAIN_LOCK_ID])
+
+
 def record_event(
     actor: User,
     action: str,
@@ -79,11 +94,8 @@ def record_event(
         raise ValueError("An audit entry requires a non-empty action.")
 
     with transaction.atomic():
-        last_entries = AuditLog.objects.order_by("-id")
-        if connection.features.has_select_for_update:
-            # Serialises concurrent appenders on PostgreSQL.
-            last_entries = last_entries.select_for_update()
-        last = last_entries.first()
+        _lock_chain()
+        last = AuditLog.objects.order_by("-id").first()
         prev_hash = last.entry_hash if last is not None else GENESIS_HASH
 
         entry = AuditLog(
