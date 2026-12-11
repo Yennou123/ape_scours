@@ -1,7 +1,8 @@
-"""Patient profile and encrypted medical entries."""
+"""Patient profile, emergency card and encrypted medical entries."""
 
 from __future__ import annotations
 
+import secrets
 import uuid
 from typing import Any
 
@@ -10,6 +11,9 @@ from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from apps.patients import crypto
+
+#: Size of the opaque emergency card token, in bytes before encoding.
+CARD_TOKEN_BYTES = 32
 
 
 class PatientProfile(models.Model):
@@ -99,3 +103,46 @@ class MedicalEntry(models.Model):
         if not isinstance(self.payload, str) or not self.payload.startswith(crypto.PREFIX):
             raise ValueError("Medical entries must store an encrypted payload.")
         super().save(*args, **kwargs)
+
+
+def generate_card_token() -> str:
+    """Return a fresh opaque card token (never contains medical data)."""
+    return secrets.token_urlsafe(CARD_TOKEN_BYTES)
+
+
+class EmergencyCard(models.Model):
+    """Printed card carrying an opaque, regenerable identifier.
+
+    The token is not a secret medical payload: it only lets an authenticated
+    doctor look up the patient's emergency sheet. Regenerating it invalidates
+    the previous printed card.
+    """
+
+    patient = models.OneToOneField(
+        PatientProfile,
+        on_delete=models.CASCADE,
+        related_name="emergency_card",
+        verbose_name=_("patient"),
+    )
+    token = models.CharField(
+        _("token"),
+        max_length=64,
+        unique=True,
+        editable=False,
+        default=generate_card_token,
+    )
+    created_at = models.DateTimeField(_("created at"), auto_now_add=True)
+    updated_at = models.DateTimeField(_("updated at"), auto_now=True)
+
+    class Meta:
+        verbose_name = _("emergency card")
+        verbose_name_plural = _("emergency cards")
+
+    def __str__(self) -> str:
+        """Return a neutral identification of the card."""
+        return f"emergency card of patient #{self.patient_id}"
+
+    def regenerate(self) -> None:
+        """Replace the token, invalidating the previously printed card."""
+        self.token = generate_card_token()
+        self.save(update_fields=["token", "updated_at"])

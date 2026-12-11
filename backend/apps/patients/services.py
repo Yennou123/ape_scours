@@ -11,8 +11,9 @@ from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 
+from apps.audit.services import record_event
 from apps.patients import crypto
-from apps.patients.models import MedicalEntry, PatientProfile
+from apps.patients.models import EmergencyCard, MedicalEntry, PatientProfile
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
@@ -86,3 +87,25 @@ def update_entry(entry: MedicalEntry, payload: dict[str, Any]) -> MedicalEntry:
 def delete_entry(entry: MedicalEntry) -> None:
     """Delete an entry."""
     entry.delete()
+
+
+def get_or_create_card(profile: PatientProfile) -> EmergencyCard:
+    """Return the patient's emergency card, creating it once."""
+    with transaction.atomic():
+        card, _ = EmergencyCard.objects.get_or_create(patient=profile)
+    return card
+
+
+def regenerate_card(profile: PatientProfile) -> EmergencyCard:
+    """Replace the card token, invalidating the previously printed card."""
+    with transaction.atomic():
+        card, created = EmergencyCard.objects.get_or_create(patient=profile)
+        if not created:
+            card.regenerate()
+        record_event(
+            profile.user,
+            "emergency_card.regenerated",
+            target_type="emergency_card",
+            target_id=card.pk,
+        )
+    return card

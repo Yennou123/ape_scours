@@ -178,7 +178,7 @@ class ActivationCode(models.Model):
 
     def check_code(self, raw_code: str) -> bool:
         """Compare a submitted code with the stored Argon2 hash."""
-        return check_password(raw_code, self.code_hash)
+        return check_password((raw_code or "").strip().upper(), self.code_hash)
 
 
 class HospitalAdminProfile(models.Model):
