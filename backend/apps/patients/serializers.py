@@ -50,3 +50,21 @@ class EmergencyCardSerializer(serializers.Serializer):
     token = serializers.CharField(read_only=True)
     created_at = serializers.DateTimeField(read_only=True)
     updated_at = serializers.DateTimeField(read_only=True)
+
+
+class SecretCodeSetSerializer(serializers.Serializer):
+    """Validate the definition of the file secret code."""
+
+    code = serializers.CharField(write_only=True, trim_whitespace=True)
+    current_code = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+
+
+class SecretCodeVerifySerializer(serializers.Serializer):
+    """Validate a secret code submission."""
+
+    code = serializers.CharField(write_only=True, trim_whitespace=True)

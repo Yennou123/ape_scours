@@ -163,6 +163,10 @@ REST_FRAMEWORK = {
         # Share codes are short-lived secrets too.
         "share_redeem": "10/min",
         "emergency_access": "10/min",
+        # Second factors and the file secret code.
+        "totp_verify": "5/min",
+        "recovery_code": "5/min",
+        "secret_code": "5/min",
     },
 }
 

@@ -8,6 +8,8 @@ from apps.patients.api import (
     PatientEmergencyCardView,
     PatientEntryDetailView,
     PatientEntryListCreateView,
+    PatientSecretCodeVerifyView,
+    PatientSecretCodeView,
 )
 
 urlpatterns = [
@@ -21,5 +23,15 @@ urlpatterns = [
         "patient/emergency-card/",
         PatientEmergencyCardView.as_view(),
         name="patient-emergency-card",
+    ),
+    path(
+        "patient/secret-code/",
+        PatientSecretCodeView.as_view(),
+        name="patient-secret-code",
+    ),
+    path(
+        "patient/secret-code/verify/",
+        PatientSecretCodeVerifyView.as_view(),
+        name="patient-secret-code-verify",
     ),
 ]

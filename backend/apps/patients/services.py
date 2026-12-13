@@ -6,10 +6,14 @@ plaintext payload and the per-patient data key.
 
 from __future__ import annotations
 
+import re
 import uuid
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
+from django.contrib.auth.hashers import check_password, make_password
 from django.db import transaction
+from django.utils import timezone
 
 from apps.audit.services import record_event
 from apps.patients import crypto
@@ -17,6 +21,23 @@ from apps.patients.models import EmergencyCard, MedicalEntry, PatientProfile
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
+
+#: Minimum length of the file secret code, as required by AUTH-03.
+SECRET_CODE_MIN_LENGTH = 6
+SECRET_CODE_MAX_LENGTH = 12
+SECRET_CODE_PATTERN = re.compile(rf"^\d{{{SECRET_CODE_MIN_LENGTH},{SECRET_CODE_MAX_LENGTH}}}$")
+
+#: Failed attempts before a temporary lock.
+SECRET_CODE_MAX_ATTEMPTS = 5
+SECRET_CODE_LOCK_DURATION = timedelta(minutes=15)
+
+
+class SecretCodeError(Exception):
+    """The secret code is missing, malformed or incorrect."""
+
+
+class SecretCodeLocked(SecretCodeError):
+    """Too many failures: the secret code is temporarily locked."""
 
 
 def build_entry_aad(profile: PatientProfile, entry_uid: uuid.UUID) -> bytes:
@@ -109,3 +130,93 @@ def regenerate_card(profile: PatientProfile) -> EmergencyCard:
             target_id=card.pk,
         )
     return card
+
+
+def validate_secret_code(code: str) -> None:
+    """Refuse anything that is not a 6 to 12 digit code."""
+    if not isinstance(code, str) or SECRET_CODE_PATTERN.fullmatch(code) is None:
+        raise SecretCodeError("The secret code must contain 6 to 12 digits.")
+
+
+def is_secret_code_locked(profile: PatientProfile) -> bool:
+    """Return whether the secret code is temporarily locked."""
+    return (
+        profile.secret_code_locked_until is not None
+        and timezone.now() < profile.secret_code_locked_until
+    )
+
+
+def set_secret_code(
+    profile: PatientProfile,
+    new_code: str,
+    *,
+    current_code: str = "",
+) -> None:
+    """Set or change the file secret code (Argon2, never in clear)."""
+    validate_secret_code(new_code)
+
+    if profile.secret_code_hash and not verify_secret_code(profile, current_code):
+        raise SecretCodeError("The current secret code is incorrect.")
+
+    with transaction.atomic():
+        profile.secret_code_hash = make_password(new_code)
+        profile.secret_code_failed_attempts = 0
+        profile.secret_code_locked_until = None
+        profile.save(
+            update_fields=[
+                "secret_code_hash",
+                "secret_code_failed_attempts",
+                "secret_code_locked_until",
+                "updated_at",
+            ]
+        )
+        record_event(
+            profile.user,
+            "secret_code.set",
+            target_type="patient",
+            target_id=profile.pk,
+        )
+
+
+@transaction.atomic
+def verify_secret_code(profile: PatientProfile, code: str) -> bool:
+    """Check the secret code, locking it after too many failures."""
+    if not profile.secret_code_hash:
+        raise SecretCodeError("No secret code is set.")
+
+    if is_secret_code_locked(profile):
+        raise SecretCodeLocked("Too many failures, the secret code is locked.")
+
+    if profile.secret_code_locked_until is not None:
+        # The lock has expired: start a fresh window.
+        profile.secret_code_locked_until = None
+        profile.secret_code_failed_attempts = 0
+
+    if code and check_password(code, profile.secret_code_hash):
+        profile.secret_code_failed_attempts = 0
+        profile.save(
+            update_fields=[
+                "secret_code_failed_attempts",
+                "secret_code_locked_until",
+                "updated_at",
+            ]
+        )
+        return True
+
+    profile.secret_code_failed_attempts += 1
+    if profile.secret_code_failed_attempts >= SECRET_CODE_MAX_ATTEMPTS:
+        profile.secret_code_locked_until = timezone.now() + SECRET_CODE_LOCK_DURATION
+    profile.save(
+        update_fields=[
+            "secret_code_failed_attempts",
+            "secret_code_locked_until",
+            "updated_at",
+        ]
+    )
+    record_event(
+        profile.user,
+        "secret_code.failed",
+        target_type="patient",
+        target_id=profile.pk,
+    )
+    return False

@@ -11,9 +11,12 @@ from __future__ import annotations
 
 from django.http import Http404
 from django.shortcuts import get_object_or_404
+from django.utils.translation import gettext_lazy as _
 from rest_framework import status
+from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsPatient
@@ -23,13 +26,20 @@ from apps.patients.serializers import (
     EmergencyCardSerializer,
     MedicalEntryReadSerializer,
     MedicalEntryWriteSerializer,
+    SecretCodeSetSerializer,
+    SecretCodeVerifySerializer,
 )
 from apps.patients.services import (
+    SecretCodeError,
+    SecretCodeLocked,
     add_entry,
     get_or_create_card,
     get_or_create_profile,
     regenerate_card,
+    set_secret_code,
     update_entry,
+    validate_secret_code,
+    verify_secret_code,
 )
 
 TARGET_TYPE = "medical_entry"
@@ -147,3 +157,67 @@ class PatientEmergencyCardView(APIView):
         profile = get_or_create_profile(request.user)
         card = regenerate_card(profile)
         return Response(EmergencyCardSerializer(card).data)
+
+
+class PatientSecretCodeView(APIView):
+    """Set or change the file secret code."""
+
+    permission_classes = [IsPatient]
+
+    def post(self, request: Request) -> Response:
+        """Store a new Argon2 hash; a change requires the current code."""
+        serializer = SecretCodeSetSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        profile = get_or_create_profile(request.user)
+        try:
+            validate_secret_code(serializer.validated_data["code"])
+        except SecretCodeError as exc:
+            raise DRFValidationError({"detail": _("The secret code is invalid.")}) from exc
+
+        try:
+            set_secret_code(
+                profile,
+                serializer.validated_data["code"],
+                current_code=serializer.validated_data["current_code"],
+            )
+        except SecretCodeLocked:
+            return Response(
+                {"detail": _("The secret code is temporarily locked.")},
+                status=status.HTTP_423_LOCKED,
+            )
+        except SecretCodeError as exc:
+            raise DRFValidationError(
+                {"detail": _("The current secret code is incorrect.")}
+            ) from exc
+
+        return Response({"updated": True})
+
+
+class PatientSecretCodeVerifyView(APIView):
+    """Verify the file secret code before unlocking the full file."""
+
+    permission_classes = [IsPatient]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "secret_code"
+
+    def post(self, request: Request) -> Response:
+        """Accept or refuse the code; five failures lock it temporarily."""
+        serializer = SecretCodeVerifySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        profile = get_or_create_profile(request.user)
+        try:
+            valid = verify_secret_code(profile, serializer.validated_data["code"])
+        except SecretCodeLocked:
+            return Response(
+                {"detail": _("The secret code is temporarily locked.")},
+                status=status.HTTP_423_LOCKED,
+            )
+        except SecretCodeError as exc:
+            raise DRFValidationError({"detail": _("No secret code is set.")}) from exc
+
+        if not valid:
+            raise DRFValidationError({"detail": _("Invalid secret code.")})
+
+        return Response({"valid": True})

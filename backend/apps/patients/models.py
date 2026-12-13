@@ -30,6 +30,24 @@ class PatientProfile(models.Model):
         limit_choices_to={"role": "patient"},
     )
     wrapped_data_key = models.CharField(_("wrapped data key"), max_length=255, editable=False)
+    secret_code_hash = models.CharField(
+        _("secret code hash"),
+        max_length=255,
+        blank=True,
+        default="",
+        editable=False,
+    )
+    secret_code_failed_attempts = models.PositiveSmallIntegerField(
+        _("secret code failed attempts"),
+        default=0,
+        editable=False,
+    )
+    secret_code_locked_until = models.DateTimeField(
+        _("secret code locked until"),
+        null=True,
+        blank=True,
+        editable=False,
+    )
     created_at = models.DateTimeField(_("created at"), auto_now_add=True)
     updated_at = models.DateTimeField(_("updated at"), auto_now=True)
 

@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.utils.translation import gettext_lazy as _
+
+from apps.patients import crypto
 
 
 class User(AbstractUser):
@@ -29,3 +32,86 @@ class User(AbstractUser):
     def __str__(self) -> str:
         """Return the username and role for admin displays."""
         return f"{self.get_username()} ({self.get_role_display()})"
+
+
+class TOTPDevice(models.Model):
+    """Second factor shared secret, encrypted with the master key.
+
+    The secret is never stored in clear and never journalised.
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="totp_device",
+        verbose_name=_("user"),
+    )
+    secret = models.TextField(_("encrypted secret"), editable=False)
+    confirmed_at = models.DateTimeField(_("confirmed at"), null=True, blank=True)
+    last_used_step = models.BigIntegerField(
+        _("last used step"),
+        null=True,
+        blank=True,
+        help_text=_("Prevents replaying the same one-time code."),
+    )
+    created_at = models.DateTimeField(_("created at"), auto_now_add=True)
+    updated_at = models.DateTimeField(_("updated at"), auto_now=True)
+
+    class Meta:
+        verbose_name = _("TOTP device")
+        verbose_name_plural = _("TOTP devices")
+
+    def __str__(self) -> str:
+        """Return the owner, never the secret."""
+        return f"TOTP device of user #{self.user_id}"
+
+    @property
+    def is_confirmed(self) -> bool:
+        """Return whether the device completed its first verification."""
+        return self.confirmed_at is not None
+
+    def _aad(self) -> bytes:
+        """Bind the ciphertext to its owner and field."""
+        return crypto.build_aad("user", self.user_id, "totp_device", "secret")
+
+    def set_secret(self, raw_secret: str) -> None:
+        """Encrypt and store a new base32 secret."""
+        self.secret = crypto.seal(
+            crypto.master_key(),
+            raw_secret.encode("ascii"),
+            aad=self._aad(),
+        )
+
+    def get_secret(self) -> str:
+        """Decrypt the base32 secret."""
+        return crypto.unseal(
+            crypto.master_key(),
+            self.secret,
+            aad=self._aad(),
+        ).decode("ascii")
+
+
+class RecoveryCode(models.Model):
+    """One-time recovery code, stored as an Argon2 hash."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="recovery_codes",
+        verbose_name=_("user"),
+    )
+    code_hash = models.CharField(_("code hash"), max_length=255)
+    created_at = models.DateTimeField(_("created at"), auto_now_add=True)
+    used_at = models.DateTimeField(_("used at"), null=True, blank=True)
+
+    class Meta:
+        ordering = ("id",)
+        verbose_name = _("recovery code")
+        verbose_name_plural = _("recovery codes")
+        indexes = [
+            models.Index(fields=["user", "used_at"], name="accounts_recovery_usable_idx"),
+        ]
+
+    def __str__(self) -> str:
+        """Return the owner, never the code."""
+        return f"recovery code #{self.pk} of user #{self.user_id}"
