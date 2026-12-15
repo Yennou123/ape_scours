@@ -179,6 +179,9 @@ REST_FRAMEWORK = {
         "register": "5/hour",
         "verify_email": "10/min",
         "resend_verification": "5/hour",
+        # Lost-everything account recovery.
+        "recovery_request": "3/hour",
+        "recovery_complete": "5/min",
     },
 }
 

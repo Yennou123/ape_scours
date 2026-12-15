@@ -50,6 +50,29 @@ class EmailOnlySerializer(serializers.Serializer):
         return normalize_email(value)
 
 
+class RecoveryDecisionSerializer(serializers.Serializer):
+    """Validate a super administrator's decision on a recovery request."""
+
+    approve = serializers.BooleanField()
+    note = serializers.CharField(
+        max_length=500,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+
+
+class RecoveryCompleteSerializer(serializers.Serializer):
+    """Validate a recovery reset request."""
+
+    token = serializers.CharField(max_length=512, trim_whitespace=True)
+    password = serializers.CharField(
+        max_length=128,
+        trim_whitespace=False,
+        write_only=True,
+    )
+
+
 class LoginSerializer(serializers.Serializer):
     """Validate a login submission."""
 

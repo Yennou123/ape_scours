@@ -34,6 +34,18 @@ from apps.accounts.passkeys import (
     list_credentials,
     remove_credential,
 )
+from apps.accounts.permissions import IsSuperAdmin
+from apps.accounts.recovery import (
+    RecoveryDelayError,
+    RecoveryPasswordError,
+    RecoveryStateError,
+    RecoveryTokenError,
+    complete_recovery,
+    decide_recovery,
+    eligible_at,
+    pending_recovery_requests,
+    request_recovery,
+)
 from apps.accounts.registration import (
     VerificationError,
     register_patient,
@@ -48,6 +60,8 @@ from apps.accounts.serializers import (
     PasskeyCredentialSerializer,
     PasskeyUsernameSerializer,
     RecoveryCodeSerializer,
+    RecoveryCompleteSerializer,
+    RecoveryDecisionSerializer,
     RegistrationSerializer,
     TotpCodeSerializer,
 )
@@ -436,3 +450,99 @@ class ResendVerificationView(APIView):
             {"detail": _("If the address is pending, a verification email has been sent.")},
             status=status.HTTP_202_ACCEPTED,
         )
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class RecoveryRequestView(APIView):
+    """File a lost-everything account recovery request."""
+
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "recovery_request"
+
+    def post(self, request: Request) -> Response:
+        """Answer generically, whether the address has an account or not."""
+        serializer = EmailOnlySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        request_recovery(serializer.validated_data["email"])
+        return Response(
+            {"detail": _("If the address has an account, a recovery request has been recorded.")},
+            status=status.HTTP_202_ACCEPTED,
+        )
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class RecoveryCompleteView(APIView):
+    """Reset the password with an approved, matured recovery token."""
+
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "recovery_complete"
+
+    def post(self, request: Request) -> Response:
+        """Apply the reset and show the new recovery codes exactly once."""
+        serializer = RecoveryCompleteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            _user, codes = complete_recovery(
+                serializer.validated_data["token"],
+                serializer.validated_data["password"],
+            )
+        except RecoveryPasswordError as exc:
+            raise DRFValidationError({"password": exc.messages}) from exc
+        except (RecoveryTokenError, RecoveryDelayError) as exc:
+            raise DRFValidationError(
+                {"detail": _("Invalid or unavailable recovery link.")}
+            ) from exc
+
+        return Response({"reset": True, "recoveryCodes": codes})
+
+
+def _describe_recovery_request(row) -> dict[str, object]:
+    """Serialise a recovery request for the super administrator."""
+    return {
+        "id": row.pk,
+        "reference": row.reference,
+        "status": row.status,
+        "user_id": row.user_id,
+        "username": row.user.get_username(),
+        "requested_at": row.requested_at.isoformat(),
+        "eligible_at": eligible_at(row).isoformat(),
+        "decided_at": row.decided_at.isoformat() if row.decided_at else None,
+        "decided_by": row.decided_by_id,
+        "decision_note": row.decision_note,
+        "completed_at": row.completed_at.isoformat() if row.completed_at else None,
+    }
+
+
+class RecoveryRequestListView(APIView):
+    """List recovery requests for the super administrator."""
+
+    permission_classes = [IsSuperAdmin]
+
+    def get(self, request: Request) -> Response:
+        """Return pending and approved requests, newest first."""
+        rows = pending_recovery_requests()
+        return Response({"requests": [_describe_recovery_request(row) for row in rows]})
+
+
+class RecoveryRequestDecisionView(APIView):
+    """Approve or reject a pending recovery request."""
+
+    permission_classes = [IsSuperAdmin]
+
+    def post(self, request: Request, pk: int) -> Response:
+        """Record the human decision and notify the patient."""
+        serializer = RecoveryDecisionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            row, sent = decide_recovery(
+                pk,
+                request.user,
+                approve=serializer.validated_data["approve"],
+                note=serializer.validated_data["note"],
+            )
+        except RecoveryStateError as exc:
+            raise NotFound(_("Unknown recovery request.")) from exc
+
+        return Response({"status": row.status, "email_sent": sent})

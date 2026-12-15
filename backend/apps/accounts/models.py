@@ -202,3 +202,66 @@ class DeviceSession(models.Model):
     def __str__(self) -> str:
         """Return the owner and device, never the hash."""
         return f"device session #{self.pk} of user #{self.user_id}"
+
+
+class AccountRecoveryRequest(models.Model):
+    """A lost-everything account recovery, decided by a super administrator.
+
+    The patient never regains access immediately: the recovery window only
+    opens 48 hours after the request, and a human decision is required in
+    between. Nothing here is a medical datum.
+    """
+
+    class Status(models.TextChoices):
+        """Lifecycle of a recovery request."""
+
+        PENDING = "pending", _("Pending")
+        APPROVED = "approved", _("Approved")
+        REJECTED = "rejected", _("Rejected")
+        COMPLETED = "completed", _("Completed")
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="recovery_requests",
+        verbose_name=_("user"),
+    )
+    reference = models.CharField(
+        _("reference"),
+        max_length=16,
+        unique=True,
+        editable=False,
+    )
+    status = models.CharField(
+        _("status"),
+        max_length=12,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    decision_note = models.TextField(_("decision note"), blank=True)
+    requested_at = models.DateTimeField(_("requested at"), auto_now_add=True)
+    decided_at = models.DateTimeField(_("decided at"), null=True, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="recovery_decisions",
+        verbose_name=_("decided by"),
+    )
+    completed_at = models.DateTimeField(_("completed at"), null=True, blank=True)
+
+    class Meta:
+        ordering = ("-requested_at",)
+        verbose_name = _("account recovery request")
+        verbose_name_plural = _("account recovery requests")
+        indexes = [
+            models.Index(
+                fields=["user", "status"],
+                name="accounts_recovery_request_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        """Return the reference and status, never personal data."""
+        return f"recovery request {self.reference} ({self.status})"
