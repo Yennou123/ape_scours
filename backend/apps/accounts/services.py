@@ -52,7 +52,7 @@ class SecondFactorRequired(LoginError):
     """The password was valid but a TOTP code is still needed."""
 
 
-def _session_timeout(user: User) -> int:
+def session_timeout_for(user: User) -> int:
     """Return the idle session lifetime for this role."""
     if user.role == User.Role.PATIENT:
         return PATIENT_SESSION_TIMEOUT
@@ -102,7 +102,7 @@ def login_user(
     record_event(user, "auth.login_succeeded", target_type="auth")
 
     login(request, user)
-    request.session.set_expiry(_session_timeout(user))
+    request.session.set_expiry(session_timeout_for(user))
     return user
 
 

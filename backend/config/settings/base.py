@@ -169,6 +169,8 @@ REST_FRAMEWORK = {
         "secret_code": "5/min",
         # Password login: keep online guessing costly.
         "login": "5/min",
+        # Passkey assertions: same idea, slightly higher for retries.
+        "passkey": "10/min",
     },
 }
 
@@ -184,6 +186,12 @@ SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = 15 * 60
 SESSION_SAVE_EVERY_REQUEST = True
+
+# WebAuthn relying party. The origin must match the page that calls the
+# ceremony: a mismatch makes every browser assertion fail.
+WEBAUTHN_RP_ID = env("WEBAUTHN_RP_ID", "localhost")
+WEBAUTHN_RP_NAME = env("WEBAUTHN_RP_NAME", "APE-scours")
+WEBAUTHN_ORIGIN = env("WEBAUTHN_ORIGIN", "http://localhost:5173")
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"

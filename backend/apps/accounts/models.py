@@ -115,3 +115,39 @@ class RecoveryCode(models.Model):
     def __str__(self) -> str:
         """Return the owner, never the code."""
         return f"recovery code #{self.pk} of user #{self.user_id}"
+
+
+class WebAuthnCredential(models.Model):
+    """Public half of a WebAuthn passkey.
+
+    No biometric template is ever stored: the private key stays in the
+    authenticator, the server only keeps the public key and the signature
+    counter used to detect cloned keys.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="webauthn_credentials",
+        verbose_name=_("user"),
+    )
+    credential_id = models.CharField(_("credential id"), max_length=255, unique=True)
+    public_key = models.BinaryField(_("public key"), editable=False)
+    sign_count = models.BigIntegerField(_("signature counter"), default=0)
+    transports = models.CharField(_("transports"), max_length=255, blank=True)
+    aaguid = models.CharField(_("authenticator AAGUID"), max_length=64, blank=True)
+    label = models.CharField(_("label"), max_length=64, blank=True)
+    created_at = models.DateTimeField(_("created at"), auto_now_add=True)
+    last_used_at = models.DateTimeField(_("last used at"), null=True, blank=True)
+
+    class Meta:
+        ordering = ("id",)
+        verbose_name = _("WebAuthn credential")
+        verbose_name_plural = _("WebAuthn credentials")
+        indexes = [
+            models.Index(fields=["user", "created_at"], name="accounts_webauthn_user_idx"),
+        ]
+
+    def __str__(self) -> str:
+        """Return the owner and label, never key material."""
+        return f"passkey #{self.pk} of user #{self.user_id}"

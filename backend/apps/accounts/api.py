@@ -12,6 +12,7 @@ from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.csrf import csrf_protect
 from rest_framework import status
+from rest_framework.exceptions import NotFound
 from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
@@ -20,8 +21,22 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.accounts.models import TOTPDevice
+from apps.accounts.passkeys import (
+    PasskeyChallengeError,
+    PasskeyError,
+    begin_authentication,
+    begin_registration,
+    describe_credential,
+    finish_authentication,
+    finish_registration,
+    list_credentials,
+    remove_credential,
+)
 from apps.accounts.serializers import (
     LoginSerializer,
+    PasskeyAssertionSerializer,
+    PasskeyCredentialSerializer,
+    PasskeyUsernameSerializer,
     RecoveryCodeSerializer,
     TotpCodeSerializer,
 )
@@ -178,3 +193,110 @@ class RecoveryCodeConsumeView(APIView):
             raise DRFValidationError({"detail": _("Invalid recovery code.")})
 
         return Response({"valid": True})
+
+
+class PasskeyOptionsView(APIView):
+    """Return WebAuthn creation options for the signed-in user."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        """Store the challenge and return the options."""
+        return Response(begin_registration(request, request.user))
+
+
+class PasskeyRegisterView(APIView):
+    """Verify a registration ceremony and store the public key."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        """Accept one attestation; the challenge is always consumed."""
+        serializer = PasskeyCredentialSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            credential = finish_registration(
+                request,
+                request.user,
+                serializer.validated_data["credential"],
+                serializer.validated_data["label"],
+            )
+        except PasskeyChallengeError as exc:
+            raise DRFValidationError({"detail": _("No pending passkey registration.")}) from exc
+        except PasskeyError as exc:
+            raise DRFValidationError({"detail": _("Passkey registration failed.")}) from exc
+
+        return Response(describe_credential(credential), status=status.HTTP_201_CREATED)
+
+
+class PasskeyListView(APIView):
+    """List the signed-in user's registered passkeys."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        """Return metadata only: no key material, no secret."""
+        return Response(
+            {
+                "credentials": [
+                    describe_credential(credential) for credential in list_credentials(request.user)
+                ]
+            }
+        )
+
+
+class PasskeyDeleteView(APIView):
+    """Remove one of the signed-in user's passkeys."""
+
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request: Request, credential_id: str) -> Response:
+        """Refuse another owner's key with a 404."""
+        try:
+            remove_credential(request.user, credential_id)
+        except PasskeyError as exc:
+            raise NotFound(_("Unknown passkey.")) from exc
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class PasskeyLoginOptionsView(APIView):
+    """Return WebAuthn request options; login can stay usernameless."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request: Request) -> Response:
+        """Optionally narrow the allowed keys to one account."""
+        serializer = PasskeyUsernameSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(begin_authentication(request, serializer.validated_data["username"]))
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class PasskeyLoginView(APIView):
+    """Open a session from a passkey assertion."""
+
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "passkey"
+
+    def post(self, request: Request) -> Response:
+        """Refuse unknown or invalid assertions generically."""
+        serializer = PasskeyAssertionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            user = finish_authentication(request, serializer.validated_data["credential"])
+        except PasskeyChallengeError:
+            return Response(
+                {"detail": _("No pending passkey authentication.")},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except LoginError:
+            return Response(
+                {"detail": _("Invalid credentials.")},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        return Response({"authenticated": True, "role": user.role})
