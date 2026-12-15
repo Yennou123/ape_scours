@@ -306,3 +306,64 @@ class PatientJournalView(APIView):
         page = paginator.paginate_queryset(entries, request, view=self)
         serializer = JournalEntrySerializer(page, many=True)
         return paginator.get_paginated_response(serializer.data)
+
+
+def _emergency_history_entry(access: EmergencyAccess, now) -> dict[str, object]:
+    """Describe one emergency access session for its doctor."""
+    active = access.ended_at is None and access.expires_at > now
+    return {
+        "kind": "emergency",
+        "id": access.pk,
+        "patient_id": access.patient_id,
+        "reason": access.reason,
+        "comment": access.comment,
+        "started_at": access.started_at.isoformat(),
+        "expires_at": access.expires_at.isoformat(),
+        "ended_at": access.ended_at.isoformat() if access.ended_at else None,
+        "active": active,
+    }
+
+
+def _share_history_entry(grant: ShareGrant, now) -> dict[str, object]:
+    """Describe one consented share session for its doctor."""
+    active = grant.revoked_at is None and grant.expires_at > now
+    return {
+        "kind": "share",
+        "id": grant.pk,
+        "patient_id": grant.patient_id,
+        "scope": grant.scope,
+        "redeemed_at": grant.redeemed_at.isoformat() if grant.redeemed_at else None,
+        "expires_at": grant.expires_at.isoformat(),
+        "revoked_at": grant.revoked_at.isoformat() if grant.revoked_at else None,
+        "active": active,
+    }
+
+
+class DoctorAccessHistoryView(APIView):
+    """Doctor: read the history of their own access sessions (MED-05)."""
+
+    permission_classes = [IsDoctor]
+    pagination_class = JournalPagination
+
+    def get(self, request: Request) -> Response:
+        """Return emergency and consented accesses, newest first."""
+        doctor = active_doctor_profile(request.user)
+        record_access(request.user, "doctor.history.read", target_type="audit_log")
+
+        now = timezone.now()
+        dated = [
+            (access.started_at, _emergency_history_entry(access, now))
+            for access in EmergencyAccess.objects.filter(doctor=doctor)
+        ]
+        dated += [
+            (grant.redeemed_at, _share_history_entry(grant, now))
+            for grant in ShareGrant.objects.filter(
+                doctor=doctor,
+                redeemed_at__isnull=False,
+            )
+        ]
+        dated.sort(key=lambda pair: pair[0], reverse=True)
+
+        paginator = self.pagination_class()
+        page = paginator.paginate_queryset([entry for _at, entry in dated], request, view=self)
+        return paginator.get_paginated_response(page)

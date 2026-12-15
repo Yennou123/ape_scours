@@ -5,6 +5,7 @@ from __future__ import annotations
 from django.urls import path
 
 from apps.access.api import (
+    DoctorAccessHistoryView,
     DoctorEmergencyAccessCloseView,
     DoctorEmergencyAccessCreateView,
     DoctorPatientEntriesView,
@@ -26,6 +27,11 @@ urlpatterns = [
         "doctor/shares/redeem/",
         DoctorShareRedeemView.as_view(),
         name="doctor-share-redeem",
+    ),
+    path(
+        "doctor/access-history/",
+        DoctorAccessHistoryView.as_view(),
+        name="doctor-access-history",
     ),
     path(
         "doctor/patients/<int:patient_id>/entries/",
