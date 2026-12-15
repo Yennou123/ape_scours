@@ -6,6 +6,7 @@ hashed. Neither is ever journalised or returned after setup.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import secrets
 import string
@@ -17,7 +18,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.db import transaction
 from django.utils import timezone
 
-from apps.accounts.models import RecoveryCode, TOTPDevice, User
+from apps.accounts.models import DeviceSession, RecoveryCode, TOTPDevice, User
 from apps.audit.services import record_event
 from apps.patients.crypto import EncryptionError
 
@@ -57,6 +58,62 @@ def session_timeout_for(user: User) -> int:
     if user.role == User.Role.PATIENT:
         return PATIENT_SESSION_TIMEOUT
     return OTHER_SESSION_TIMEOUT
+
+
+def hash_session_key(session_key: str) -> str:
+    """Return the lookup hash of a session identifier."""
+    return hashlib.sha256(session_key.encode("utf-8")).hexdigest()
+
+
+def start_device_session(request, user: User) -> DeviceSession | None:
+    """Record the device that just opened a session."""
+    session_key = request.session.session_key
+    if not session_key:
+        return None
+
+    row, _ = DeviceSession.objects.update_or_create(
+        session_key_hash=hash_session_key(session_key),
+        defaults={
+            "user": user,
+            "user_agent": (request.META.get("HTTP_USER_AGENT") or "")[:255],
+            "last_seen_at": timezone.now(),
+            "expires_at": request.session.get_expiry_date(),
+            "revoked_at": None,
+        },
+    )
+    return row
+
+
+def open_session(request, user: User) -> None:
+    """Open the authenticated session and track its device."""
+    login(request, user)
+    request.session.set_expiry(session_timeout_for(user))
+    start_device_session(request, user)
+
+
+def revoke_current_device_session(request) -> DeviceSession | None:
+    """Revoke the device row matching the current session, if any."""
+    session_key = request.session.session_key
+    if not session_key:
+        return None
+
+    row = DeviceSession.objects.filter(
+        session_key_hash=hash_session_key(session_key),
+        revoked_at__isnull=True,
+    ).first()
+    if row is None:
+        return None
+
+    with transaction.atomic():
+        row.revoked_at = timezone.now()
+        row.save(update_fields=["revoked_at"])
+        record_event(
+            row.user,
+            "auth.session_revoked",
+            target_type="device_session",
+            target_id=row.pk,
+        )
+    return row
 
 
 def login_user(
@@ -101,8 +158,7 @@ def login_user(
 
     record_event(user, "auth.login_succeeded", target_type="auth")
 
-    login(request, user)
-    request.session.set_expiry(session_timeout_for(user))
+    open_session(request, user)
     return user
 
 

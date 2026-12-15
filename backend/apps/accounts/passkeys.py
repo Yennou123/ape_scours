@@ -14,7 +14,6 @@ import time
 from typing import Any
 
 from django.conf import settings
-from django.contrib.auth import login
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from webauthn import (
@@ -32,7 +31,7 @@ from webauthn.helpers.structs import (
 )
 
 from apps.accounts.models import User, WebAuthnCredential
-from apps.accounts.services import LoginError, session_timeout_for
+from apps.accounts.services import LoginError, open_session
 from apps.audit.services import record_event
 
 logger = logging.getLogger(__name__)
@@ -294,6 +293,5 @@ def finish_authentication(request: Any, credential: dict[str, Any]) -> User:
             metadata={"method": "passkey"},
         )
 
-    login(request, record.user)
-    request.session.set_expiry(session_timeout_for(record.user))
+    open_session(request, record.user)
     return record.user

@@ -5,6 +5,7 @@ from __future__ import annotations
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from apps.patients import crypto
@@ -151,3 +152,47 @@ class WebAuthnCredential(models.Model):
     def __str__(self) -> str:
         """Return the owner and label, never key material."""
         return f"passkey #{self.pk} of user #{self.user_id}"
+
+
+class DeviceSession(models.Model):
+    """A signed-in device, tracked without storing the session key itself.
+
+    Only a SHA-256 hash of the session identifier is kept: a database leak
+    does not hand out usable session cookies. A revoked row makes the
+    middleware log the device out on its next request.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="device_sessions",
+        verbose_name=_("user"),
+    )
+    session_key_hash = models.CharField(
+        _("session key hash"),
+        max_length=64,
+        unique=True,
+        editable=False,
+    )
+    user_agent = models.CharField(
+        _("user agent"),
+        max_length=255,
+        blank=True,
+        editable=False,
+    )
+    created_at = models.DateTimeField(_("created at"), auto_now_add=True)
+    last_seen_at = models.DateTimeField(_("last seen at"), default=timezone.now)
+    expires_at = models.DateTimeField(_("expires at"))
+    revoked_at = models.DateTimeField(_("revoked at"), null=True, blank=True)
+
+    class Meta:
+        ordering = ("-last_seen_at",)
+        verbose_name = _("device session")
+        verbose_name_plural = _("device sessions")
+        indexes = [
+            models.Index(fields=["user", "revoked_at"], name="accounts_device_user_idx"),
+        ]
+
+    def __str__(self) -> str:
+        """Return the owner and device, never the hash."""
+        return f"device session #{self.pk} of user #{self.user_id}"

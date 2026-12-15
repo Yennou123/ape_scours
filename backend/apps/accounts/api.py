@@ -7,7 +7,9 @@ returns a stored secret or a stored hash.
 from __future__ import annotations
 
 from django.contrib.auth import logout as auth_logout
+from django.db import transaction
 from django.middleware.csrf import get_token
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.csrf import csrf_protect
@@ -20,7 +22,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from apps.accounts.models import TOTPDevice
+from apps.accounts.models import DeviceSession, TOTPDevice
 from apps.accounts.passkeys import (
     PasskeyChallengeError,
     PasskeyError,
@@ -47,11 +49,14 @@ from apps.accounts.services import (
     confirm_totp,
     consume_recovery_code,
     generate_recovery_codes,
+    hash_session_key,
     login_user,
+    revoke_current_device_session,
     setup_totp,
     totp_provisioning_uri,
     verify_totp,
 )
+from apps.audit.services import record_event
 
 
 class CsrfTokenView(APIView):
@@ -102,7 +107,8 @@ class LogoutView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request: Request) -> Response:
-        """Destroy the session data."""
+        """Destroy the session data and revoke its device row."""
+        revoke_current_device_session(request)
         auth_logout(request)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -300,3 +306,62 @@ class PasskeyLoginView(APIView):
             )
 
         return Response({"authenticated": True, "role": user.role})
+
+
+def _describe_device_session(row: DeviceSession, current_hash: str) -> dict[str, object]:
+    """Serialise a device session without its key or hash."""
+    return {
+        "id": row.pk,
+        "user_agent": row.user_agent,
+        "created_at": row.created_at.isoformat(),
+        "last_seen_at": row.last_seen_at.isoformat(),
+        "expires_at": row.expires_at.isoformat(),
+        "current": row.session_key_hash == current_hash,
+    }
+
+
+class DeviceSessionListView(APIView):
+    """List the signed-in user's active devices."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        """Return active sessions, flagging the current one."""
+        current_hash = hash_session_key(request.session.session_key or "")
+        rows = DeviceSession.objects.filter(
+            user=request.user,
+            revoked_at__isnull=True,
+            expires_at__gt=timezone.now(),
+        ).order_by("-last_seen_at")
+        return Response({"sessions": [_describe_device_session(row, current_hash) for row in rows]})
+
+
+class DeviceSessionDetailView(APIView):
+    """Revoke one of the signed-in user's devices."""
+
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request: Request, pk: int) -> Response:
+        """Mark the session revoked; the target device is logged out next time."""
+        row = DeviceSession.objects.filter(
+            user=request.user,
+            pk=pk,
+            revoked_at__isnull=True,
+        ).first()
+        if row is None:
+            raise NotFound(_("Unknown session."))
+
+        with transaction.atomic():
+            row.revoked_at = timezone.now()
+            row.save(update_fields=["revoked_at"])
+            record_event(
+                request.user,
+                "auth.session_revoked",
+                target_type="device_session",
+                target_id=row.pk,
+            )
+
+        if row.session_key_hash == hash_session_key(request.session.session_key or ""):
+            auth_logout(request)
+
+        return Response(status=status.HTTP_204_NO_CONTENT)

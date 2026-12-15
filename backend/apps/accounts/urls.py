@@ -6,6 +6,8 @@ from django.urls import path
 
 from apps.accounts.api import (
     CsrfTokenView,
+    DeviceSessionDetailView,
+    DeviceSessionListView,
     LoginView,
     LogoutView,
     MeView,
@@ -26,6 +28,12 @@ urlpatterns = [
     path("auth/login/", LoginView.as_view(), name="login"),
     path("auth/logout/", LogoutView.as_view(), name="logout"),
     path("auth/me/", MeView.as_view(), name="me"),
+    path("auth/sessions/", DeviceSessionListView.as_view(), name="sessions"),
+    path(
+        "auth/sessions/<int:pk>/",
+        DeviceSessionDetailView.as_view(),
+        name="session-detail",
+    ),
     path("auth/passkeys/", PasskeyListView.as_view(), name="passkeys"),
     path(
         "auth/passkeys/options/",
