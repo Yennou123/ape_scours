@@ -6,6 +6,7 @@ rolled back.
 
 from __future__ import annotations
 
+import logging
 import secrets
 import string
 from datetime import timedelta
@@ -24,7 +25,10 @@ from apps.access.models import (
 from apps.accounts.models import User
 from apps.audit.services import record_event
 from apps.hospitals.models import DoctorProfile
+from apps.notifications.services import queue_emergency_access_notification
 from apps.patients.models import PatientProfile
+
+logger = logging.getLogger(__name__)
 
 SHARE_CODE_ALPHABET = string.ascii_uppercase + string.digits
 SHARE_CODE_LENGTH = 12
@@ -176,6 +180,10 @@ def create_emergency_access(
         target_type="patient",
         target_id=patient.pk,
     )
+    try:
+        queue_emergency_access_notification(access)
+    except Exception:  # noqa: BLE001 - notification must never block care
+        logger.warning("notification.queue_failed")
     return access
 
 
