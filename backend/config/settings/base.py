@@ -167,6 +167,8 @@ REST_FRAMEWORK = {
         "totp_verify": "5/min",
         "recovery_code": "5/min",
         "secret_code": "5/min",
+        # Password login: keep online guessing costly.
+        "login": "5/min",
     },
 }
 
@@ -174,6 +176,14 @@ LANGUAGE_CODE = "fr-fr"
 TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
+
+# Session cookies are never readable from JavaScript. ``Secure`` is forced
+# in production (see prod.py). The idle lifetime is set per role at login
+# (15 min for a patient, 10 min otherwise) and slides on each request.
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_AGE = 15 * 60
+SESSION_SAVE_EVERY_REQUEST = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"

@@ -1,4 +1,4 @@
-"""Second-factor endpoints.
+"""Authentication and second-factor endpoints.
 
 Only the authenticated user manages their own factors; no endpoint here
 returns a stored secret or a stored hash.
@@ -6,25 +6,109 @@ returns a stored secret or a stored hash.
 
 from __future__ import annotations
 
+from django.contrib.auth import logout as auth_logout
+from django.middleware.csrf import get_token
+from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
+from django.views.decorators.csrf import csrf_protect
+from rest_framework import status
 from rest_framework.exceptions import ValidationError as DRFValidationError
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.accounts.models import TOTPDevice
-from apps.accounts.serializers import RecoveryCodeSerializer, TotpCodeSerializer
+from apps.accounts.serializers import (
+    LoginSerializer,
+    RecoveryCodeSerializer,
+    TotpCodeSerializer,
+)
 from apps.accounts.services import (
+    LoginError,
+    SecondFactorRequired,
     TotpError,
     confirm_totp,
     consume_recovery_code,
     generate_recovery_codes,
+    login_user,
     setup_totp,
     totp_provisioning_uri,
     verify_totp,
 )
+
+
+class CsrfTokenView(APIView):
+    """Hand the SPA a CSRF token before its first unsafe request."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request: Request) -> Response:
+        """Return the token and let the CSRF middleware set the cookie."""
+        return Response({"csrfToken": get_token(request)})
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class LoginView(APIView):
+    """Open a session with a password and, when registered, a TOTP code."""
+
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+    def post(self, request: Request) -> Response:
+        """Authenticate the user, refusing ambiguous or partial logins."""
+        serializer = LoginSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            user = login_user(request, **serializer.validated_data)
+        except SecondFactorRequired:
+            return Response(
+                {
+                    "detail": _("A second factor is required."),
+                    "second_factor_required": True,
+                },
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+        except LoginError:
+            return Response(
+                {"detail": _("Invalid credentials.")},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        return Response({"authenticated": True, "role": user.role})
+
+
+class LogoutView(APIView):
+    """Close the current session."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        """Destroy the session data."""
+        auth_logout(request)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class MeView(APIView):
+    """Return the current account state, without any medical data."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        """Describe the signed-in account and its second factor."""
+        return Response(
+            {
+                "username": request.user.get_username(),
+                "role": request.user.role,
+                "totp_confirmed": TOTPDevice.objects.filter(
+                    user=request.user,
+                    confirmed_at__isnull=False,
+                ).exists(),
+            }
+        )
 
 
 class TotpSetupView(APIView):

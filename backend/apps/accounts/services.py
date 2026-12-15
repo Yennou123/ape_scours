@@ -1,4 +1,4 @@
-"""Second factors: TOTP devices and one-time recovery codes.
+"""Authentication services: login, second factors and recovery codes.
 
 The TOTP secret is encrypted with the master key; recovery codes are Argon2
 hashed. Neither is ever journalised or returned after setup.
@@ -6,18 +6,22 @@ hashed. Neither is ever journalised or returned after setup.
 
 from __future__ import annotations
 
+import logging
 import secrets
 import string
 import time
 
 import pyotp
+from django.contrib.auth import authenticate, login
 from django.contrib.auth.hashers import check_password, make_password
 from django.db import transaction
 from django.utils import timezone
 
-from apps.accounts.models import RecoveryCode, TOTPDevice
+from apps.accounts.models import RecoveryCode, TOTPDevice, User
 from apps.audit.services import record_event
 from apps.patients.crypto import EncryptionError
+
+logger = logging.getLogger(__name__)
 
 TOTP_INTERVAL = 30
 TOTP_VALID_WINDOW = 1
@@ -27,6 +31,10 @@ RECOVERY_CODE_COUNT = 10
 RECOVERY_CODE_ALPHABET = string.ascii_uppercase + string.digits
 RECOVERY_CODE_LENGTH = 12
 
+#: Idle session lifetimes, in seconds (AUTH-06).
+PATIENT_SESSION_TIMEOUT = 15 * 60
+OTHER_SESSION_TIMEOUT = 10 * 60
+
 
 class TotpError(Exception):
     """Generic second-factor failure, never revealing why."""
@@ -34,6 +42,68 @@ class TotpError(Exception):
 
 class RecoveryCodeError(Exception):
     """Generic recovery failure: never reveals whether a code exists."""
+
+
+class LoginError(Exception):
+    """Generic login failure: never reveals whether the account exists."""
+
+
+class SecondFactorRequired(LoginError):
+    """The password was valid but a TOTP code is still needed."""
+
+
+def _session_timeout(user: User) -> int:
+    """Return the idle session lifetime for this role."""
+    if user.role == User.Role.PATIENT:
+        return PATIENT_SESSION_TIMEOUT
+    return OTHER_SESSION_TIMEOUT
+
+
+def login_user(
+    request,
+    username: str,
+    password: str,
+    totp_code: str = "",
+) -> User:
+    """Authenticate and open a session, requiring TOTP when registered.
+
+    The audit entry is written before the session is opened: if it fails,
+    the login is refused. Failures never reveal whether the account exists.
+    """
+    user = authenticate(request, username=username, password=password)
+    if user is None:
+        existing = User.objects.filter(username=username).first()
+        if existing is not None:
+            record_event(
+                existing,
+                "auth.login_failed",
+                target_type="auth",
+                metadata={"reason": "credentials"},
+            )
+        else:
+            logger.warning("auth.login_failed: unknown credentials")
+        raise LoginError("Invalid credentials.")
+
+    device = TOTPDevice.objects.filter(user=user).first()
+    if device is not None and device.is_confirmed:
+        if not (totp_code or "").strip():
+            raise SecondFactorRequired("A second factor is required.")
+        try:
+            verify_totp(user, totp_code)
+        except TotpError as exc:
+            record_event(
+                user,
+                "auth.login_failed",
+                target_type="auth",
+                metadata={"reason": "second_factor"},
+            )
+            raise LoginError("Invalid second factor.") from exc
+
+    record_event(user, "auth.login_succeeded", target_type="auth")
+
+    login(request, user)
+    request.session.set_expiry(_session_timeout(user))
+    return user
 
 
 def _normalize(value: str) -> str:
