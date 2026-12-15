@@ -6,9 +6,12 @@ from django.urls import path
 
 from apps.hospitals.api import (
     ActivationView,
+    HospitalAccessLogView,
     HospitalAdminCreateView,
     HospitalDoctorDeactivateView,
     HospitalDoctorListCreateView,
+    HospitalEmergencyAlertsView,
+    HospitalEmergencyThresholdView,
     HospitalListCreateView,
     HospitalStatusView,
 )
@@ -30,6 +33,21 @@ urlpatterns = [
         "hospital/doctors/<int:pk>/deactivate/",
         HospitalDoctorDeactivateView.as_view(),
         name="hospital-doctor-deactivate",
+    ),
+    path(
+        "hospital/access-log/",
+        HospitalAccessLogView.as_view(),
+        name="hospital-access-log",
+    ),
+    path(
+        "hospital/emergency-alerts/",
+        HospitalEmergencyAlertsView.as_view(),
+        name="hospital-emergency-alerts",
+    ),
+    path(
+        "hospital/emergency-threshold/",
+        HospitalEmergencyThresholdView.as_view(),
+        name="hospital-emergency-threshold",
     ),
     path("activate/", ActivationView.as_view(), name="activate"),
 ]

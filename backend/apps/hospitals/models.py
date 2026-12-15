@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -16,6 +17,15 @@ if TYPE_CHECKING:
 
 #: Validity of an activation code, as required by AUTH-07.
 ACTIVATION_CODE_TTL = timedelta(hours=72)
+
+#: Window used to count a doctor's emergency accesses for HOP-05.
+EMERGENCY_ALERT_WINDOW = timedelta(hours=24)
+
+#: Default number of emergency accesses raising an alert.
+DEFAULT_EMERGENCY_ALERT_THRESHOLD = 5
+
+#: Upper bound accepted for the configurable threshold.
+MAX_EMERGENCY_ALERT_THRESHOLD = 100
 
 
 class Hospital(models.Model):
@@ -35,6 +45,15 @@ class Hospital(models.Model):
         choices=Status.choices,
         default=Status.PENDING,
         db_index=True,
+    )
+    emergency_access_alert_threshold = models.PositiveSmallIntegerField(
+        _("emergency access alert threshold"),
+        default=DEFAULT_EMERGENCY_ALERT_THRESHOLD,
+        validators=[
+            MinValueValidator(1),
+            MaxValueValidator(MAX_EMERGENCY_ALERT_THRESHOLD),
+        ],
+        help_text=_("Number of emergency accesses by one doctor in 24 hours that raises an alert."),
     )
     created_at = models.DateTimeField(_("created at"), auto_now_add=True)
     updated_at = models.DateTimeField(_("updated at"), auto_now=True)

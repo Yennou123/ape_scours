@@ -8,7 +8,12 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
-from apps.hospitals.models import DoctorProfile, Hospital, HospitalAdminProfile
+from apps.hospitals.models import (
+    MAX_EMERGENCY_ALERT_THRESHOLD,
+    DoctorProfile,
+    Hospital,
+    HospitalAdminProfile,
+)
 
 
 class HospitalSerializer(serializers.ModelSerializer):
@@ -16,7 +21,13 @@ class HospitalSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Hospital
-        fields = ("id", "name", "status", "created_at")
+        fields = (
+            "id",
+            "name",
+            "status",
+            "emergency_access_alert_threshold",
+            "created_at",
+        )
         read_only_fields = fields
 
 
@@ -30,6 +41,15 @@ class HospitalStatusSerializer(serializers.Serializer):
     """Validate a status change."""
 
     status = serializers.ChoiceField(choices=Hospital.Status.choices)
+
+
+class HospitalThresholdSerializer(serializers.Serializer):
+    """Validate an emergency access alert threshold."""
+
+    threshold = serializers.IntegerField(
+        min_value=1,
+        max_value=MAX_EMERGENCY_ALERT_THRESHOLD,
+    )
 
 
 class DoctorReadSerializer(serializers.ModelSerializer):

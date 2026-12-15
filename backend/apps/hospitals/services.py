@@ -12,12 +12,15 @@ import string
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
 from django.db import connection, transaction
+from django.db.models import Count
 from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.audit.services import record_event
 from apps.hospitals.models import (
     ACTIVATION_CODE_TTL,
+    EMERGENCY_ALERT_WINDOW,
+    MAX_EMERGENCY_ALERT_THRESHOLD,
     ActivationCode,
     DoctorProfile,
     Hospital,
@@ -234,3 +237,67 @@ def deactivate_doctor(actor: User, profile: DoctorProfile) -> None:
     user.save(update_fields=["is_active", "password"])
 
     record_event(actor, "doctor.deactivated", target_type="doctor", target_id=profile.pk)
+
+
+def emergency_access_alerts(hospital: Hospital) -> list[dict[str, object]]:
+    """Return doctors whose emergency accesses reach the alert threshold.
+
+    Only counts are exposed: the administrator never sees a patient, a reason
+    or any medical datum.
+    """
+    from apps.access.models import EmergencyAccess  # local: keep app layers apart
+
+    since = timezone.now() - EMERGENCY_ALERT_WINDOW
+    counts = (
+        EmergencyAccess.objects.filter(
+            doctor__hospital=hospital,
+            started_at__gte=since,
+        )
+        .values("doctor_id")
+        .annotate(total=Count("id"))
+        .order_by("-total", "doctor_id")
+    )
+    profiles = {
+        profile.pk: profile
+        for profile in DoctorProfile.objects.filter(
+            pk__in=[row["doctor_id"] for row in counts]
+        ).select_related("user")
+    }
+
+    alerts: list[dict[str, object]] = []
+    for row in counts:
+        if row["total"] < hospital.emergency_access_alert_threshold:
+            continue
+        profile = profiles.get(row["doctor_id"])
+        if profile is None:
+            continue
+        alerts.append(
+            {
+                "doctor_id": profile.pk,
+                "username": profile.user.get_username(),
+                "count": row["total"],
+            }
+        )
+    return alerts
+
+
+@transaction.atomic
+def set_emergency_alert_threshold(
+    actor: User,
+    hospital: Hospital,
+    threshold: int,
+) -> Hospital:
+    """Change the alert threshold and journalise the decision."""
+    if not 1 <= threshold <= MAX_EMERGENCY_ALERT_THRESHOLD:
+        raise ValueError("Threshold out of range.")
+
+    hospital.emergency_access_alert_threshold = threshold
+    hospital.save(update_fields=["emergency_access_alert_threshold", "updated_at"])
+    record_event(
+        actor,
+        "hospital.threshold_changed",
+        target_type="hospital",
+        target_id=hospital.pk,
+        metadata={"threshold": threshold},
+    )
+    return hospital
