@@ -142,7 +142,10 @@ AUTH_USER_MODEL = "accounts.User"
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 12},
+    },
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
@@ -172,6 +175,10 @@ REST_FRAMEWORK = {
         "login": "5/min",
         # Passkey assertions: same idea, slightly higher for retries.
         "passkey": "10/min",
+        # Patient self-registration and email verification.
+        "register": "5/hour",
+        "verify_email": "10/min",
+        "resend_verification": "5/hour",
     },
 }
 
@@ -193,6 +200,10 @@ SESSION_SAVE_EVERY_REQUEST = True
 WEBAUTHN_RP_ID = env("WEBAUTHN_RP_ID", "localhost")
 WEBAUTHN_RP_NAME = env("WEBAUTHN_RP_NAME", "APE-scours")
 WEBAUTHN_ORIGIN = env("WEBAUTHN_ORIGIN", "http://localhost:5173")
+
+# Public origin of the single-page app, used to build verification links.
+FRONTEND_BASE_URL = env("FRONTEND_BASE_URL", "http://localhost:5173")
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "no-reply@localhost")
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"

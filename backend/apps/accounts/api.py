@@ -34,12 +34,21 @@ from apps.accounts.passkeys import (
     list_credentials,
     remove_credential,
 )
+from apps.accounts.registration import (
+    VerificationError,
+    register_patient,
+    resend_verification,
+    verify_email_token,
+)
 from apps.accounts.serializers import (
+    EmailOnlySerializer,
+    EmailTokenSerializer,
     LoginSerializer,
     PasskeyAssertionSerializer,
     PasskeyCredentialSerializer,
     PasskeyUsernameSerializer,
     RecoveryCodeSerializer,
+    RegistrationSerializer,
     TotpCodeSerializer,
 )
 from apps.accounts.services import (
@@ -365,3 +374,65 @@ class DeviceSessionDetailView(APIView):
             auth_logout(request)
 
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class RegisterView(APIView):
+    """Create a pending patient account and email its activation link."""
+
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "register"
+
+    def post(self, request: Request) -> Response:
+        """Always answer the same way, whether the address is new or not."""
+        serializer = RegistrationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        register_patient(
+            serializer.validated_data["email"],
+            serializer.validated_data["password"],
+        )
+        return Response(
+            {"detail": _("If the address can be registered, a verification email has been sent.")},
+            status=status.HTTP_202_ACCEPTED,
+        )
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class VerifyEmailView(APIView):
+    """Activate an account from its signed email token."""
+
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "verify_email"
+
+    def post(self, request: Request) -> Response:
+        """Accept a token once; a valid token is idempotent."""
+        serializer = EmailTokenSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            verify_email_token(serializer.validated_data["token"])
+        except VerificationError as exc:
+            raise DRFValidationError(
+                {"detail": _("Invalid or expired verification link.")}
+            ) from exc
+        return Response({"verified": True})
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class ResendVerificationView(APIView):
+    """Send a fresh activation link to a pending account."""
+
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "resend_verification"
+
+    def post(self, request: Request) -> Response:
+        """Stay generic: unknown or verified addresses get the same answer."""
+        serializer = EmailOnlySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        resend_verification(serializer.validated_data["email"])
+        return Response(
+            {"detail": _("If the address is pending, a verification email has been sent.")},
+            status=status.HTTP_202_ACCEPTED,
+        )

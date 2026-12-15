@@ -2,7 +2,52 @@
 
 from __future__ import annotations
 
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
+
+from apps.accounts.models import User
+from apps.accounts.registration import normalize_email
+
+
+class RegistrationSerializer(serializers.Serializer):
+    """Validate patient self-registration."""
+
+    email = serializers.EmailField(max_length=150)
+    password = serializers.CharField(
+        max_length=128,
+        trim_whitespace=False,
+        write_only=True,
+    )
+
+    def validate_email(self, value: str) -> str:
+        """Store a lowercased address, used as the username too."""
+        return normalize_email(value)
+
+    def validate(self, attrs: dict) -> dict:
+        """Apply the Django password policy before creating anything."""
+        candidate = User(username=attrs["email"], email=attrs["email"])
+        try:
+            validate_password(attrs["password"], candidate)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"password": list(exc.messages)}) from exc
+        return attrs
+
+
+class EmailTokenSerializer(serializers.Serializer):
+    """Validate a signed email-verification token."""
+
+    token = serializers.CharField(max_length=512, trim_whitespace=True)
+
+
+class EmailOnlySerializer(serializers.Serializer):
+    """Validate an address for a verification resend."""
+
+    email = serializers.EmailField(max_length=150)
+
+    def validate_email(self, value: str) -> str:
+        """Normalise the address exactly like registration does."""
+        return normalize_email(value)
 
 
 class LoginSerializer(serializers.Serializer):

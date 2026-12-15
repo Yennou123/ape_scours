@@ -29,6 +29,12 @@ class User(AbstractUser):
         default=Role.PATIENT,
         help_text=_("Role of the user on the platform."),
     )
+    email_verified_at = models.DateTimeField(
+        _("email verified at"),
+        null=True,
+        blank=True,
+        editable=False,
+    )
 
     def __str__(self) -> str:
         """Return the username and role for admin displays."""
