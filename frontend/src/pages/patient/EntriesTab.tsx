@@ -10,6 +10,10 @@ interface MedicalEntry {
   entry_type: string;
   payload: Record<string, unknown>;
   include_in_emergency: boolean;
+  validation_status: "declared" | "validated";
+  validated_by_name: string;
+  validated_hospital_name: string;
+  validated_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -179,9 +183,21 @@ export default function EntriesTab() {
             <li key={entry.uid}>
               <div className="row" style={{ justifyContent: "space-between" }}>
                 <strong>{t(`entryTypes.${entry.entry_type}`)}</strong>
-                {entry.include_in_emergency ? (
-                  <span className="badge warn">{t("patient.entries.emergencyBadge")}</span>
-                ) : null}
+                <span className="row" style={{ gap: "0.5rem" }}>
+                  {entry.include_in_emergency ? (
+                    <span className="badge warn">{t("patient.entries.emergencyBadge")}</span>
+                  ) : null}
+                  {entry.validation_status === "validated" ? (
+                    <span className="badge">
+                      {t("entryValidation.validatedBy", {
+                        name: entry.validated_by_name,
+                        hospital: entry.validated_hospital_name,
+                      })}
+                    </span>
+                  ) : (
+                    <span className="badge">{t("entryValidation.declared")}</span>
+                  )}
+                </span>
               </div>
               <pre className="payload">{JSON.stringify(entry.payload, null, 2)}</pre>
               <p className="muted">

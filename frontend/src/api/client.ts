@@ -138,6 +138,22 @@ export async function api<T>(path: string, options: ApiRequestOptions = {}): Pro
   return data as T;
 }
 
+export function parseDownloadFilename(
+  disposition: string,
+  fallbackName: string,
+): string {
+  const extended = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+  if (extended) {
+    try {
+      return decodeURIComponent(extended[1].trim());
+    } catch {
+      return extended[1].trim();
+    }
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(disposition);
+  return plain ? plain[1] : fallbackName;
+}
+
 export async function downloadFile(
   path: string,
   fallbackName: string,
@@ -148,8 +164,7 @@ export async function downloadFile(
   }
   const blob = await response.blob();
   const disposition = response.headers.get("content-disposition") ?? "";
-  const match = /filename="?([^";]+)"?/i.exec(disposition);
-  const filename = match ? match[1] : fallbackName;
+  const filename = parseDownloadFilename(disposition, fallbackName);
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;

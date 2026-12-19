@@ -48,6 +48,17 @@ export default function ExportTab() {
     }
   };
 
+  const exportPdf = async () => {
+    setError(null);
+    setMessage(null);
+    try {
+      await downloadFile("/api/patient/export/pdf/", "ape-scours-record.pdf");
+      setMessage(t("patient.export.audited"));
+    } catch (caught) {
+      setError(errorMessage(caught, t));
+    }
+  };
+
   const fileDeletion = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
@@ -81,9 +92,14 @@ export default function ExportTab() {
       <section className="card">
         <h2>{t("patient.export.title")}</h2>
         <p className="muted">{t("patient.export.description")}</p>
-        <button type="button" onClick={() => void exportRecord()}>
-          {t("patient.export.button")}
-        </button>
+        <div className="row">
+          <button type="button" onClick={() => void exportRecord()}>
+            {t("patient.export.button")}
+          </button>
+          <button type="button" className="secondary" onClick={() => void exportPdf()}>
+            {t("patient.export.pdfButton")}
+          </button>
+        </div>
       </section>
 
       <section className="card">

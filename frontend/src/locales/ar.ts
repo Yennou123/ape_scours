@@ -143,6 +143,8 @@ const ar: Record<TranslationKey, string> = {
   "entryTypes.medication": "دواء حالي",
   "entryTypes.history": "سابقة مرضية",
   "entryTypes.emergency_contact": "جهة اتصال للطوارئ",
+  "entryValidation.declared": "أفاد بها المريض",
+  "entryValidation.validatedBy": "صادق عليها {{name}} — {{hospital}}",
   "patient.card.title": "بطاقة الطوارئ",
   "patient.card.description":
     "تحتوي هذه البطاقة على معرّف مبهم فقط، دون أي بيانات طبية. يستخدمه طبيب موثّق لفتح بطاقة الطوارئ.",
@@ -196,6 +198,7 @@ const ar: Record<TranslationKey, string> = {
   "patient.export.description":
     "نزّل نسخة JSON من ملفك (مدخلات مفكوكة التشفير، وثائق ببيانات وصفية، مشاركات ووصول طوارئ).",
   "patient.export.button": "تصدير ملفي (JSON)",
+  "patient.export.pdfButton": "تصدير ملفي (PDF)",
   "patient.export.audited": "تم تسجيل التصدير وتنزيله.",
   "patient.deletion.title": "طلب حذف الحساب",
   "patient.deletion.description":
@@ -236,7 +239,16 @@ const ar: Record<TranslationKey, string> = {
   "doctor.share.expires": "ينتهي في",
   "doctor.share.viewFile": "عرض الملف",
   "doctor.share.entriesTitle": "المحتوى المصرّح به من الملف",
-  "doctor.share.readOnlyNote": "قراءة فقط: الكتابة غير متاحة بعد.",
+  "doctor.share.readOnlyNote":
+    "مشاركة للقراءة فقط: لا يمكنك إضافة مدخل.",
+  "doctor.share.readWriteNote":
+    "مشاركة للقراءة والكتابة: يمكنك إضافة مدخل مصادق عليه.",
+  "doctor.share.addEntryTitle": "إضافة مدخل مصادق عليه من الطبيب",
+  "doctor.share.addEntry": "إضافة المدخل المصادق عليه",
+  "doctor.share.entryAdded": "تم حفظ المدخل المصادق عليه.",
+  "doctor.share.documentsTitle": "الوثائق المشاركة (قراءة فقط)",
+  "doctor.share.viewDocuments": "عرض الوثائق",
+  "doctor.share.noDocuments": "لا وثائق.",
   "doctor.emergency.title": "وصول الطوارئ (كسر الزجاج)",
   "doctor.emergency.description":
     "حدّد المريض عبر بطاقة طوارئه، واذكر السبب: وصول للقراءة فقط لمدة 60 دقيقة، مسجّل ومُبلّغ للمريض.",
@@ -326,6 +338,21 @@ const ar: Record<TranslationKey, string> = {
   "sadmin.recovery.reject": "رفض",
   "sadmin.recovery.note": "ملاحظة القرار (اختيارية)",
   "sadmin.recovery.decided": "سُجّل القرار.",
+  "sadmin.deletions.title": "طلبات حذف الحساب",
+  "sadmin.deletions.empty": "لا طلبات حذف.",
+  "sadmin.deletions.reference": "المرجع",
+  "sadmin.deletions.applicant": "الحساب",
+  "sadmin.deletions.reason": "السبب",
+  "sadmin.deletions.requested": "تاريخ الطلب",
+  "sadmin.deletions.status": "الحالة",
+  "sadmin.deletions.note": "ملاحظة القرار (اختيارية)",
+  "sadmin.deletions.approve": "موافقة",
+  "sadmin.deletions.reject": "رفض",
+  "sadmin.deletions.execute": "تنفيذ الحذف",
+  "sadmin.deletions.executeConfirm":
+    "حذف هذا الحساب وجميع بياناته الطبية نهائياً؟",
+  "sadmin.deletions.decided": "سُجّل القرار.",
+  "sadmin.deletions.executed": "تم حذف الحساب والبيانات.",
   "sadmin.audit.title": "سجل التدقيق العام",
   "sadmin.audit.verify": "التحقق من السلسلة",
   "sadmin.audit.verifiedOk": "سلسلة التدقيق صالحة.",

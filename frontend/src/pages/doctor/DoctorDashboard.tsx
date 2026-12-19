@@ -1,18 +1,30 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 
-import { api } from "../../api/client";
+import { api, downloadFile } from "../../api/client";
 import { errorMessage } from "../../api/errors";
 import { useAuth } from "../../auth/context";
-import { formatDate } from "../../utils/format";
+import { formatBytes, formatDate } from "../../utils/format";
 
 interface DoctorEntry {
   uid: string;
   entry_type: string;
   payload: Record<string, unknown>;
   include_in_emergency: boolean;
+  validation_status: "declared" | "validated";
+  validated_by_name: string;
+  validated_hospital_name: string;
+  validated_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+interface DoctorDocument {
+  uid: string;
+  name: string;
+  mime: string;
+  size: number;
+  created_at: string;
 }
 
 interface ShareRedeemed {
@@ -57,6 +69,15 @@ const REASONS = [
   "other",
 ] as const;
 
+const ENTRY_TYPES = [
+  "blood_group",
+  "allergy",
+  "condition",
+  "medication",
+  "history",
+  "emergency_contact",
+] as const;
+
 function relativePath(url: string | null): string | null {
   if (!url) {
     return null;
@@ -82,6 +103,18 @@ function EntriesView({ entries }: { entries: DoctorEntry[] }) {
             <strong>{t(`entryTypes.${entry.entry_type}`)}</strong>
             <span className="muted">{formatDate(entry.updated_at, i18n.language)}</span>
           </div>
+          <p>
+            {entry.validation_status === "validated" ? (
+              <span className="badge">
+                {t("entryValidation.validatedBy", {
+                  name: entry.validated_by_name,
+                  hospital: entry.validated_hospital_name,
+                })}
+              </span>
+            ) : (
+              <span className="badge">{t("entryValidation.declared")}</span>
+            )}
+          </p>
           <pre className="payload">{JSON.stringify(entry.payload, null, 2)}</pre>
         </li>
       ))}
@@ -100,7 +133,15 @@ export default function DoctorDashboard() {
   const [emergencyReason, setEmergencyReason] = useState<string>("unconscious");
   const [emergencyComment, setEmergencyComment] = useState("");
   const [emergency, setEmergency] = useState<EmergencyOpened | null>(null);
-  const [entries, setEntries] = useState<DoctorEntry[] | null>(null);
+  const [shareEntries, setShareEntries] = useState<DoctorEntry[] | null>(null);
+  const [emergencyEntries, setEmergencyEntries] = useState<DoctorEntry[] | null>(
+    null,
+  );
+  const [documents, setDocuments] = useState<DoctorDocument[] | null>(null);
+  const [newEntryType, setNewEntryType] = useState<string>("allergy");
+  const [newEntryPayload, setNewEntryPayload] = useState(
+    '{"substance": "", "gravite": ""}',
+  );
   const [history, setHistory] = useState<HistoryPage | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -127,7 +168,8 @@ export default function DoctorDashboard() {
     setError(null);
     setMessage(null);
     setShare(null);
-    setEntries(null);
+    setShareEntries(null);
+    setDocuments(null);
     try {
       const data = await api<ShareRedeemed>("/api/doctor/shares/redeem/", {
         method: "POST",
@@ -145,7 +187,7 @@ export default function DoctorDashboard() {
     setError(null);
     setMessage(null);
     setEmergency(null);
-    setEntries(null);
+    setEmergencyEntries(null);
     try {
       const data = await api<EmergencyOpened>("/api/doctor/emergency-access/", {
         method: "POST",
@@ -173,18 +215,85 @@ export default function DoctorDashboard() {
       });
       setMessage(t("doctor.emergency.closed"));
       setEmergency(null);
-      setEntries(null);
+      setEmergencyEntries(null);
     } catch (caught) {
       setError(errorMessage(caught, t));
     }
   };
 
-  const showEntries = async (patientId: number) => {
+  const showShareEntries = async (patientId: number) => {
     setError(null);
     try {
-      setEntries(
+      setShareEntries(
         await api<DoctorEntry[]>(`/api/doctor/patients/${patientId}/entries/`),
       );
+    } catch (caught) {
+      setError(errorMessage(caught, t));
+    }
+  };
+
+  const showEmergencyEntries = async (patientId: number) => {
+    setError(null);
+    try {
+      setEmergencyEntries(
+        await api<DoctorEntry[]>(`/api/doctor/patients/${patientId}/entries/`),
+      );
+    } catch (caught) {
+      setError(errorMessage(caught, t));
+    }
+  };
+
+  const loadDocuments = async (patientId: number) => {
+    setError(null);
+    try {
+      setDocuments(
+        await api<DoctorDocument[]>(
+          `/api/doctor/patients/${patientId}/documents/`,
+        ),
+      );
+    } catch (caught) {
+      setError(errorMessage(caught, t));
+    }
+  };
+
+  const downloadDocument = async (
+    patientId: number,
+    document: DoctorDocument,
+  ) => {
+    setError(null);
+    try {
+      await downloadFile(
+        `/api/doctor/patients/${patientId}/documents/${document.uid}/`,
+        document.name,
+      );
+    } catch (caught) {
+      setError(errorMessage(caught, t));
+    }
+  };
+
+  const addValidatedEntry = async (event: FormEvent, patientId: number) => {
+    event.preventDefault();
+    setError(null);
+    setMessage(null);
+    let payload: unknown;
+    try {
+      payload = JSON.parse(newEntryPayload);
+    } catch {
+      setError(t("patient.entries.invalidJson"));
+      return;
+    }
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      setError(t("patient.entries.invalidJson"));
+      return;
+    }
+    try {
+      await api(`/api/doctor/patients/${patientId}/entries/`, {
+        method: "POST",
+        body: { entry_type: newEntryType, payload },
+      });
+      setMessage(t("doctor.share.entryAdded"));
+      setNewEntryPayload('{"substance": "", "gravite": ""}');
+      await showShareEntries(patientId);
     } catch (caught) {
       setError(errorMessage(caught, t));
     }
@@ -269,19 +378,107 @@ export default function DoctorDashboard() {
                 <strong>{t("doctor.share.expires")}:</strong>{" "}
                 {formatDate(share.expires_at, i18n.language)}
               </p>
-              <p className="muted">{t("doctor.share.readOnlyNote")}</p>
-              <button
-                type="button"
-                onClick={() => void showEntries(share.patient)}
-              >
-                {t("doctor.share.viewFile")}
-              </button>
+              <p className="muted">
+                {share.allows_write
+                  ? t("doctor.share.readWriteNote")
+                  : t("doctor.share.readOnlyNote")}
+              </p>
+              <div className="row">
+                <button
+                  type="button"
+                  onClick={() => void showShareEntries(share.patient)}
+                >
+                  {t("doctor.share.viewFile")}
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => void loadDocuments(share.patient)}
+                >
+                  {t("doctor.share.viewDocuments")}
+                </button>
+              </div>
             </div>
           ) : null}
-          {entries ? (
+          {share && shareEntries ? (
             <div className="card">
               <h3>{t("doctor.share.entriesTitle")}</h3>
-              <EntriesView entries={entries} />
+              <EntriesView entries={shareEntries} />
+            </div>
+          ) : null}
+          {share && share.allows_write ? (
+            <form
+              className="card"
+              onSubmit={(event) => void addValidatedEntry(event, share.patient)}
+            >
+              <h3>{t("doctor.share.addEntryTitle")}</h3>
+              <label>
+                <span>{t("patient.entries.type")}</span>
+                <select
+                  value={newEntryType}
+                  onChange={(event) => setNewEntryType(event.target.value)}
+                >
+                  {ENTRY_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {t(`entryTypes.${type}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>{t("patient.entries.payload")}</span>
+                <span className="hint">{t("patient.entries.payloadHint")}</span>
+                <textarea
+                  value={newEntryPayload}
+                  onChange={(event) => setNewEntryPayload(event.target.value)}
+                  dir="ltr"
+                  required
+                />
+              </label>
+              <button type="submit">{t("doctor.share.addEntry")}</button>
+            </form>
+          ) : null}
+          {share && documents ? (
+            <div className="card">
+              <h3>{t("doctor.share.documentsTitle")}</h3>
+              {documents.length === 0 ? (
+                <p className="muted">{t("doctor.share.noDocuments")}</p>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>{t("patient.documents.name")}</th>
+                        <th>{t("patient.documents.type")}</th>
+                        <th>{t("patient.documents.size")}</th>
+                        <th>{t("patient.documents.date")}</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {documents.map((document) => (
+                        <tr key={document.uid}>
+                          <td className="mono">{document.name}</td>
+                          <td>{document.mime}</td>
+                          <td>{formatBytes(document.size)}</td>
+                          <td>{formatDate(document.created_at, i18n.language)}</td>
+                          <td>
+                            <button
+                              type="button"
+                              className="secondary"
+                              onClick={() =>
+                                void downloadDocument(share.patient, document)
+                              }
+                            >
+                              {t("patient.documents.download")}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           ) : null}
         </section>
@@ -345,7 +542,7 @@ export default function DoctorDashboard() {
                 <div className="row">
                   <button
                     type="button"
-                    onClick={() => void showEntries(emergency.patient)}
+                    onClick={() => void showEmergencyEntries(emergency.patient)}
                   >
                     {t("doctor.emergency.viewSheet")}
                   </button>
@@ -360,10 +557,10 @@ export default function DoctorDashboard() {
               </div>
             )}
           </div>
-          {entries ? (
+          {emergencyEntries ? (
             <div className="card">
               <h3>{t("doctor.emergency.sheetTitle")}</h3>
-              <EntriesView entries={entries} />
+              <EntriesView entries={emergencyEntries} />
             </div>
           ) : null}
         </section>

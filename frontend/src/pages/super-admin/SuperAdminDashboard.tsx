@@ -44,6 +44,21 @@ interface AuditPage {
   results: AuditEntry[];
 }
 
+interface DeletionRequest {
+  id: number;
+  reference: string;
+  status: "pending" | "approved" | "rejected" | "completed";
+  reason: string;
+  user_id: number | null;
+  username: string | null;
+  email: string | null;
+  requested_at: string;
+  decided_at: string | null;
+  decided_by: number | null;
+  decision_note: string;
+  completed_at: string | null;
+}
+
 interface Stats {
   window_days: number;
   users: Record<string, number>;
@@ -72,9 +87,9 @@ function relativePath(url: string | null): string | null {
 export default function SuperAdminDashboard() {
   const { t, i18n } = useTranslation();
   const { me } = useAuth();
-  const [tab, setTab] = useState<"hospitals" | "recovery" | "audit" | "stats">(
-    "hospitals",
-  );
+  const [tab, setTab] = useState<
+    "hospitals" | "recovery" | "deletions" | "audit" | "stats"
+  >("hospitals");
 
   const [hospitals, setHospitals] = useState<Hospital[]>([]);
   const [hospitalName, setHospitalName] = useState("");
@@ -85,6 +100,9 @@ export default function SuperAdminDashboard() {
 
   const [requests, setRequests] = useState<RecoveryRequest[]>([]);
   const [notes, setNotes] = useState<Record<number, string>>({});
+
+  const [deletions, setDeletions] = useState<DeletionRequest[]>([]);
+  const [deletionNotes, setDeletionNotes] = useState<Record<number, string>>({});
 
   const [audit, setAudit] = useState<AuditPage | null>(null);
   const [actionFilter, setActionFilter] = useState("");
@@ -112,6 +130,17 @@ export default function SuperAdminDashboard() {
         "/api/auth/recovery/requests/",
       );
       setRequests(data.requests);
+    } catch (caught) {
+      setError(errorMessage(caught, t));
+    }
+  }, [t]);
+
+  const loadDeletions = useCallback(async () => {
+    try {
+      const data = await api<{ requests: DeletionRequest[] }>(
+        "/api/super/deletion-requests/",
+      );
+      setDeletions(data.requests);
     } catch (caught) {
       setError(errorMessage(caught, t));
     }
@@ -156,12 +185,14 @@ export default function SuperAdminDashboard() {
       void loadHospitals();
     } else if (tab === "recovery") {
       void loadRecovery();
+    } else if (tab === "deletions") {
+      void loadDeletions();
     } else if (tab === "audit") {
       void loadAudit();
     } else {
       void loadStats();
     }
-  }, [tab, loadHospitals, loadRecovery, loadAudit, loadStats]);
+  }, [tab, loadHospitals, loadRecovery, loadDeletions, loadAudit, loadStats]);
 
   const clear = () => {
     setError(null);
@@ -229,6 +260,36 @@ export default function SuperAdminDashboard() {
     }
   };
 
+  const decideDeletion = async (request: DeletionRequest, approve: boolean) => {
+    clear();
+    try {
+      await api(`/api/super/deletion-requests/${request.id}/decision/`, {
+        method: "POST",
+        body: { approve, note: deletionNotes[request.id] ?? "" },
+      });
+      setMessage(t("sadmin.deletions.decided"));
+      await loadDeletions();
+    } catch (caught) {
+      setError(errorMessage(caught, t));
+    }
+  };
+
+  const executeDeletion = async (request: DeletionRequest) => {
+    if (!window.confirm(t("sadmin.deletions.executeConfirm"))) {
+      return;
+    }
+    clear();
+    try {
+      await api(`/api/super/deletion-requests/${request.id}/execute/`, {
+        method: "POST",
+      });
+      setMessage(t("sadmin.deletions.executed"));
+      await loadDeletions();
+    } catch (caught) {
+      setError(errorMessage(caught, t));
+    }
+  };
+
   const verifyChain = async () => {
     clear();
     setVerifyResult(null);
@@ -257,24 +318,28 @@ export default function SuperAdminDashboard() {
       <h1>{t("dashboard.welcome", { username: me?.username ?? "" })}</h1>
       <p className="muted">{t("dashboard.role", { role: t("roles.super_admin") })}</p>
       <div className="tabs" role="tablist">
-        {(["hospitals", "recovery", "audit", "stats"] as const).map((id) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            aria-current={tab === id}
-            onClick={() => setTab(id)}
-          >
-            {id === "hospitals"
-              ? t("sadmin.hospitals.title")
-              : id === "recovery"
-                ? t("sadmin.recovery.title")
-                : id === "audit"
-                  ? t("sadmin.audit.title")
-                  : t("sadmin.stats.title")}
-          </button>
-        ))}
+        {(["hospitals", "recovery", "deletions", "audit", "stats"] as const).map(
+          (id) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              aria-current={tab === id}
+              onClick={() => setTab(id)}
+            >
+              {id === "hospitals"
+                ? t("sadmin.hospitals.title")
+                : id === "recovery"
+                  ? t("sadmin.recovery.title")
+                  : id === "deletions"
+                    ? t("sadmin.deletions.title")
+                    : id === "audit"
+                      ? t("sadmin.audit.title")
+                      : t("sadmin.stats.title")}
+            </button>
+          ),
+        )}
       </div>
 
       {message ? (
@@ -448,6 +513,85 @@ export default function SuperAdminDashboard() {
                       </span>
                     </p>
                   )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
+
+      {tab === "deletions" ? (
+        <section className="stack">
+          <h2>{t("sadmin.deletions.title")}</h2>
+          {deletions.length === 0 ? (
+            <p className="muted">{t("sadmin.deletions.empty")}</p>
+          ) : (
+            <ul className="list">
+              {deletions.map((request) => (
+                <li key={request.id}>
+                  <div className="row" style={{ justifyContent: "space-between" }}>
+                    <span className="mono">{request.reference}</span>
+                    <span className="badge">
+                      {t(`patient.deletion.status.${request.status}`)}
+                    </span>
+                  </div>
+                  <p>
+                    <strong>{t("sadmin.deletions.applicant")}:</strong>{" "}
+                    {request.username ?? "—"}
+                    {request.email ? ` (${request.email})` : ""}
+                  </p>
+                  {request.reason ? (
+                    <p>
+                      <strong>{t("sadmin.deletions.reason")}:</strong> {request.reason}
+                    </p>
+                  ) : null}
+                  <p className="muted">
+                    {t("sadmin.deletions.requested")}{" "}
+                    {formatDate(request.requested_at, i18n.language)}
+                  </p>
+                  {request.status === "pending" ? (
+                    <>
+                      <label>
+                        <span>{t("sadmin.deletions.note")}</span>
+                        <input
+                          maxLength={500}
+                          value={deletionNotes[request.id] ?? ""}
+                          onChange={(event) =>
+                            setDeletionNotes({
+                              ...deletionNotes,
+                              [request.id]: event.target.value,
+                            })
+                          }
+                        />
+                      </label>
+                      <div className="row">
+                        <button
+                          type="button"
+                          onClick={() => void decideDeletion(request, true)}
+                        >
+                          {t("sadmin.deletions.approve")}
+                        </button>
+                        <button
+                          type="button"
+                          className="danger"
+                          onClick={() => void decideDeletion(request, false)}
+                        >
+                          {t("sadmin.deletions.reject")}
+                        </button>
+                      </div>
+                    </>
+                  ) : null}
+                  {request.status === "approved" ? (
+                    <div className="row">
+                      <button
+                        type="button"
+                        className="danger"
+                        onClick={() => void executeDeletion(request)}
+                      >
+                        {t("sadmin.deletions.execute")}
+                      </button>
+                    </div>
+                  ) : null}
                 </li>
               ))}
             </ul>

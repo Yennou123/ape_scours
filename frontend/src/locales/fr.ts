@@ -142,6 +142,8 @@ const fr = {
   "entryTypes.medication": "Traitement en cours",
   "entryTypes.history": "Antécédent",
   "entryTypes.emergency_contact": "Contact d'urgence",
+  "entryValidation.declared": "Déclarée par le patient",
+  "entryValidation.validatedBy": "Validée par {{name}} — {{hospital}}",
   "patient.card.title": "Carte d'urgence",
   "patient.card.description":
     "Cette carte ne contient qu'un identifiant opaque, jamais de donnée médicale. Un médecin authentifié l'utilise pour ouvrir la fiche d'urgence.",
@@ -195,6 +197,7 @@ const fr = {
   "patient.export.description":
     "Téléchargez une copie JSON de votre dossier (entrées déchiffrées, documents en métadonnées, partages et accès d'urgence).",
   "patient.export.button": "Exporter mon dossier (JSON)",
+  "patient.export.pdfButton": "Exporter mon dossier (PDF)",
   "patient.export.audited": "Export journalisé et téléchargé.",
   "patient.deletion.title": "Demande de suppression du compte",
   "patient.deletion.description":
@@ -235,7 +238,16 @@ const fr = {
   "doctor.share.expires": "Expire le",
   "doctor.share.viewFile": "Consulter le dossier",
   "doctor.share.entriesTitle": "Contenu autorisé du dossier",
-  "doctor.share.readOnlyNote": "Lecture seule : l'écriture n'est pas encore disponible.",
+  "doctor.share.readOnlyNote":
+    "Partage en lecture seule : vous ne pouvez pas ajouter d'entrée.",
+  "doctor.share.readWriteNote":
+    "Partage en lecture et écriture : vous pouvez ajouter une entrée validée.",
+  "doctor.share.addEntryTitle": "Ajouter une entrée validée par le médecin",
+  "doctor.share.addEntry": "Ajouter l'entrée validée",
+  "doctor.share.entryAdded": "Entrée validée enregistrée.",
+  "doctor.share.documentsTitle": "Documents partagés (lecture seule)",
+  "doctor.share.viewDocuments": "Afficher les documents",
+  "doctor.share.noDocuments": "Aucun document.",
   "doctor.emergency.title": "Accès d'urgence (bris de glace)",
   "doctor.emergency.description":
     "Identifiez le patient par sa carte d'urgence, déclarez le motif : accès lecture seule de 60 minutes, journalisé et notifié au patient.",
@@ -325,6 +337,21 @@ const fr = {
   "sadmin.recovery.reject": "Refuser",
   "sadmin.recovery.note": "Note de décision (facultative)",
   "sadmin.recovery.decided": "Décision enregistrée.",
+  "sadmin.deletions.title": "Demandes de suppression de compte",
+  "sadmin.deletions.empty": "Aucune demande de suppression.",
+  "sadmin.deletions.reference": "Référence",
+  "sadmin.deletions.applicant": "Compte",
+  "sadmin.deletions.reason": "Motif",
+  "sadmin.deletions.requested": "Déposée le",
+  "sadmin.deletions.status": "Statut",
+  "sadmin.deletions.note": "Note de décision (facultative)",
+  "sadmin.deletions.approve": "Approuver",
+  "sadmin.deletions.reject": "Refuser",
+  "sadmin.deletions.execute": "Exécuter la suppression",
+  "sadmin.deletions.executeConfirm":
+    "Supprimer définitivement ce compte et toutes ses données médicales ?",
+  "sadmin.deletions.decided": "Décision enregistrée.",
+  "sadmin.deletions.executed": "Compte et données supprimés.",
   "sadmin.audit.title": "Journal d'audit global",
   "sadmin.audit.verify": "Vérifier la chaîne",
   "sadmin.audit.verifiedOk": "Chaîne d'audit valide.",

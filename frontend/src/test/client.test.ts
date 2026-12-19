@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { api, ApiError, clearCsrfToken } from "../api/client";
+import {
+  api,
+  ApiError,
+  clearCsrfToken,
+  parseDownloadFilename,
+} from "../api/client";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -92,6 +97,19 @@ describe("api client", () => {
       expect(error).toBeInstanceOf(ApiError);
       expect((error as ApiError).fieldErrors()).toEqual(["Invalid reason."]);
     }
+  });
+
+  it("reads plain and RFC 5987 download filenames", () => {
+    expect(
+      parseDownloadFilename('attachment; filename="record.pdf"', "fallback.bin"),
+    ).toBe("record.pdf");
+    expect(
+      parseDownloadFilename(
+        "attachment; filename*=UTF-8''dossier%20fictif.pdf",
+        "fallback.bin",
+      ),
+    ).toBe("dossier fictif.pdf");
+    expect(parseDownloadFilename("", "fallback.bin")).toBe("fallback.bin");
   });
 
   it("sends multipart uploads without forcing a JSON content type", async () => {
