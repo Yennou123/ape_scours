@@ -9,7 +9,7 @@ Each access is journalised before any medical data is returned.
 
 from __future__ import annotations
 
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from rest_framework import status
@@ -23,6 +23,7 @@ from apps.accounts.permissions import IsPatient
 from apps.audit.api import record_access
 from apps.patients.export import export_patient_data
 from apps.patients.models import MedicalEntry
+from apps.patients.pdf import build_patient_pdf
 from apps.patients.serializers import (
     EmergencyCardSerializer,
     MedicalEntryReadSerializer,
@@ -179,6 +180,30 @@ class PatientExportView(APIView):
 
         response = Response(export_patient_data(profile))
         response["Content-Disposition"] = f'attachment; filename="dossier-{profile.pk}.json"'
+        response["Cache-Control"] = "no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+
+
+class PatientExportPdfView(APIView):
+    """Export the caller's record as a printable PDF attachment (PAT-05)."""
+
+    permission_classes = [IsPatient]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "patient_export"
+
+    def get(self, request: Request) -> HttpResponse:
+        """Journal the export, then decrypt and render the PDF."""
+        profile = get_or_create_profile(request.user)
+        record_access(
+            request.user,
+            "patient.export.pdf",
+            target_type="patient",
+            target_id=str(profile.pk),
+        )
+
+        response = HttpResponse(build_patient_pdf(profile), content_type="application/pdf")
+        response["Content-Disposition"] = 'attachment; filename="ape-scours-record.pdf"'
         response["Cache-Control"] = "no-store"
         response["X-Content-Type-Options"] = "nosniff"
         return response

@@ -8,6 +8,7 @@ from apps.patients.api import (
     PatientEmergencyCardView,
     PatientEntryDetailView,
     PatientEntryListCreateView,
+    PatientExportPdfView,
     PatientExportView,
     PatientSecretCodeVerifyView,
     PatientSecretCodeView,
@@ -36,4 +37,9 @@ urlpatterns = [
         name="patient-secret-code-verify",
     ),
     path("patient/export/", PatientExportView.as_view(), name="patient-export"),
+    path(
+        "patient/export/pdf/",
+        PatientExportPdfView.as_view(),
+        name="patient-export-pdf",
+    ),
 ]
