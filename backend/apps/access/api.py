@@ -47,8 +47,8 @@ from apps.audit.api import record_access
 from apps.audit.models import AuditLog
 from apps.hospitals.models import DoctorProfile
 from apps.patients.models import EmergencyCard, MedicalEntry
-from apps.patients.serializers import MedicalEntryReadSerializer
-from apps.patients.services import get_or_create_profile
+from apps.patients.serializers import MedicalEntryReadSerializer, MedicalEntryWriteSerializer
+from apps.patients.services import add_validated_entry, get_or_create_profile
 
 TARGET_TYPE = "share_grant"
 
@@ -56,6 +56,7 @@ ACTION_LIST = "patient.share.list"
 ACTION_DENIED = "patient.share.denied"
 
 ACTION_DOCTOR_READ_SHARE = "doctor.share.read"
+ACTION_DOCTOR_CREATE_SHARE = "doctor.entry.create"
 ACTION_DOCTOR_READ_EMERGENCY = "doctor.emergency.read"
 ACTION_DOCTOR_DENIED = "doctor.access.denied"
 
@@ -205,6 +206,46 @@ class DoctorPatientEntriesView(APIView):
         )
         entries = MedicalEntry.objects.filter(patient_id=patient_id)
         return Response(MedicalEntryReadSerializer(entries, many=True).data)
+
+    def post(self, request: Request, patient_id: int) -> Response:
+        """Add an entry validated by the doctor, during a read-write share only."""
+        doctor = active_doctor_profile(request.user)
+        now = timezone.now()
+        share = ShareGrant.objects.filter(
+            patient_id=patient_id,
+            doctor=doctor,
+            scope=ShareGrant.Scope.READ_WRITE,
+            revoked_at__isnull=True,
+            expires_at__gt=now,
+        ).first()
+        if share is None:
+            record_access(
+                request.user,
+                ACTION_DOCTOR_DENIED,
+                target_type="patient",
+                target_id=str(patient_id),
+            )
+            raise Http404(_("No active write authorisation for this patient."))
+
+        serializer = MedicalEntryWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        record_access(
+            request.user,
+            ACTION_DOCTOR_CREATE_SHARE,
+            target_type=TARGET_TYPE,
+            target_id=str(share.pk),
+        )
+        entry = add_validated_entry(
+            share.patient,
+            doctor,
+            serializer.validated_data["entry_type"],
+            serializer.validated_data["payload"],
+        )
+        return Response(
+            MedicalEntryReadSerializer(entry).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class DoctorEmergencyAccessCreateView(APIView):

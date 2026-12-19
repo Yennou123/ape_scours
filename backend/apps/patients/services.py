@@ -82,6 +82,43 @@ def add_entry(
     return entry
 
 
+def add_validated_entry(
+    profile: PatientProfile,
+    doctor,
+    entry_type: str,
+    payload: dict[str, Any],
+) -> MedicalEntry:
+    """Store an entry added by a doctor during a read-write share (MED-03).
+
+    The entry is marked validated and keeps the doctor and hospital names as
+    snapshots, so the mention survives a later account removal. Emergency sheet
+    inclusion stays under the patient's control: it starts excluded.
+    """
+    with transaction.atomic():
+        entry = add_entry(
+            profile,
+            entry_type,
+            payload,
+            include_in_emergency=False,
+        )
+        entry.validation_status = MedicalEntry.Validation.VALIDATED
+        entry.validated_by = doctor
+        entry.validated_by_name = doctor.user.get_username()
+        entry.validated_hospital_name = doctor.hospital.name
+        entry.validated_at = timezone.now()
+        entry.save(
+            update_fields=[
+                "validation_status",
+                "validated_by",
+                "validated_by_name",
+                "validated_hospital_name",
+                "validated_at",
+                "updated_at",
+            ]
+        )
+    return entry
+
+
 def read_entry(entry: MedicalEntry) -> dict[str, Any]:
     """Decrypt an entry for its owner or an authorised reader."""
     return crypto.decrypt_json(
@@ -92,7 +129,11 @@ def read_entry(entry: MedicalEntry) -> dict[str, Any]:
 
 
 def update_entry(entry: MedicalEntry, payload: dict[str, Any]) -> MedicalEntry:
-    """Replace the payload of an entry, re-encrypting it."""
+    """Replace the payload of an entry, re-encrypting it.
+
+    Modified content is no longer attributed to a doctor: the entry falls
+    back to "declared by the patient".
+    """
     if not isinstance(payload, dict):
         raise ValueError("A medical entry payload must be a dictionary.")
 
@@ -101,6 +142,7 @@ def update_entry(entry: MedicalEntry, payload: dict[str, Any]) -> MedicalEntry:
         payload,
         aad=build_entry_aad(entry.patient, entry.uid),
     )
+    entry.mark_declared()
     entry.save()
     return entry
 

@@ -157,6 +157,14 @@ def _entry_story(
 ) -> list[Any]:
     """Describe one entry: its type, its status and its decrypted payload."""
     label = entry.get_entry_type_display()
+    if entry.validation_status == MedicalEntry.Validation.VALIDATED:
+        validation = gettext("Validated by %(doctor)s (%(hospital)s) on %(date)s.") % {
+            "doctor": entry.validated_by_name or "-",
+            "hospital": entry.validated_hospital_name or "-",
+            "date": _format(entry.validated_at),
+        }
+    else:
+        validation = gettext("Declared by the patient.")
     status = (
         gettext("Included in the emergency sheet")
         if entry.include_in_emergency
@@ -166,10 +174,13 @@ def _entry_story(
         Paragraph(escape(str(label)), styles["entry"]),
         Paragraph(
             escape(
-                gettext("Created on %(created)s, updated on %(updated)s. %(status)s.")
+                gettext(
+                    "Created on %(created)s, updated on %(updated)s. %(validation)s %(status)s."
+                )
                 % {
                     "created": _format(entry.created_at),
                     "updated": _format(entry.updated_at),
+                    "validation": validation,
                     "status": status,
                 }
             ),

@@ -82,6 +82,12 @@ class MedicalEntry(models.Model):
         HISTORY = "history", _("Medical history")
         EMERGENCY_CONTACT = "emergency_contact", _("Emergency contact")
 
+    class Validation(models.TextChoices):
+        """Whether the entry is declared by the patient or validated by a doctor."""
+
+        DECLARED = "declared", _("Declared by the patient")
+        VALIDATED = "validated", _("Validated by a doctor")
+
     uid = models.UUIDField(_("uid"), default=uuid.uuid4, unique=True, editable=False)
     patient = models.ForeignKey(
         PatientProfile,
@@ -103,6 +109,33 @@ class MedicalEntry(models.Model):
     )
     created_at = models.DateTimeField(_("created at"), auto_now_add=True)
     updated_at = models.DateTimeField(_("updated at"), auto_now=True)
+    validation_status = models.CharField(
+        _("validation status"),
+        max_length=16,
+        choices=Validation.choices,
+        default=Validation.DECLARED,
+    )
+    validated_by = models.ForeignKey(
+        "hospitals.DoctorProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="validated_entries",
+        verbose_name=_("validated by"),
+    )
+    validated_by_name = models.CharField(
+        _("validator name"),
+        max_length=150,
+        blank=True,
+        default="",
+    )
+    validated_hospital_name = models.CharField(
+        _("validator hospital"),
+        max_length=200,
+        blank=True,
+        default="",
+    )
+    validated_at = models.DateTimeField(_("validated at"), null=True, blank=True)
 
     class Meta:
         ordering = ("-created_at", "-id")
@@ -121,6 +154,14 @@ class MedicalEntry(models.Model):
         if not isinstance(self.payload, str) or not self.payload.startswith(crypto.PREFIX):
             raise ValueError("Medical entries must store an encrypted payload.")
         super().save(*args, **kwargs)
+
+    def mark_declared(self) -> None:
+        """Clear the doctor validation: the content is attributed to the patient again."""
+        self.validation_status = self.Validation.DECLARED
+        self.validated_by = None
+        self.validated_by_name = ""
+        self.validated_hospital_name = ""
+        self.validated_at = None
 
 
 def generate_card_token() -> str:

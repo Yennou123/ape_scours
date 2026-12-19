@@ -36,6 +36,10 @@ class MedicalEntryReadSerializer(serializers.Serializer):
     entry_type = serializers.CharField(read_only=True)
     payload = serializers.SerializerMethodField()
     include_in_emergency = serializers.BooleanField(read_only=True)
+    validation_status = serializers.CharField(read_only=True)
+    validated_by_name = serializers.CharField(read_only=True)
+    validated_hospital_name = serializers.CharField(read_only=True)
+    validated_at = serializers.DateTimeField(read_only=True)
     created_at = serializers.DateTimeField(read_only=True)
     updated_at = serializers.DateTimeField(read_only=True)
 

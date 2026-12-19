@@ -28,6 +28,10 @@ def _entry_rows(profile) -> list[dict[str, Any]]:
             "entry_type": entry.entry_type,
             "payload": read_entry(entry),
             "include_in_emergency": entry.include_in_emergency,
+            "validation_status": entry.validation_status,
+            "validated_by_name": entry.validated_by_name or None,
+            "validated_hospital_name": entry.validated_hospital_name or None,
+            "validated_at": _iso(entry.validated_at),
             "created_at": _iso(entry.created_at),
             "updated_at": _iso(entry.updated_at),
         }
