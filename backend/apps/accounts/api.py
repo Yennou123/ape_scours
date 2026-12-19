@@ -22,6 +22,11 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from apps.accounts.deletion import (
+    DeletionRequestError,
+    file_deletion_request,
+    latest_deletion_request,
+)
 from apps.accounts.models import DeviceSession, TOTPDevice
 from apps.accounts.passkeys import (
     PasskeyChallengeError,
@@ -34,7 +39,7 @@ from apps.accounts.passkeys import (
     list_credentials,
     remove_credential,
 )
-from apps.accounts.permissions import IsSuperAdmin
+from apps.accounts.permissions import IsPatient, IsSuperAdmin
 from apps.accounts.recovery import (
     RecoveryDelayError,
     RecoveryPasswordError,
@@ -53,6 +58,7 @@ from apps.accounts.registration import (
     verify_email_token,
 )
 from apps.accounts.serializers import (
+    AccountDeletionRequestSerializer,
     EmailOnlySerializer,
     EmailTokenSerializer,
     LoginSerializer,
@@ -79,6 +85,7 @@ from apps.accounts.services import (
     totp_provisioning_uri,
     verify_totp,
 )
+from apps.audit.api import record_access
 from apps.audit.services import record_event
 
 
@@ -546,3 +553,58 @@ class RecoveryRequestDecisionView(APIView):
             raise NotFound(_("Unknown recovery request.")) from exc
 
         return Response({"status": row.status, "email_sent": sent})
+
+
+def _describe_deletion_request(row) -> dict[str, object]:
+    """Serialise a deletion request for its owner, without internal notes."""
+    return {
+        "id": row.pk,
+        "reference": row.reference,
+        "status": row.status,
+        "reason": row.reason,
+        "requested_at": row.requested_at.isoformat(),
+        "decided_at": row.decided_at.isoformat() if row.decided_at else None,
+        "completed_at": row.completed_at.isoformat() if row.completed_at else None,
+    }
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class AccountDeletionRequestView(APIView):
+    """Patient: file or read their own account deletion request."""
+
+    permission_classes = [IsPatient]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "deletion_request"
+
+    def get_throttles(self):
+        """Rate-limit filings only; reading the status stays free."""
+        if self.request.method != "POST":
+            return []
+        return super().get_throttles()
+
+    def get(self, request: Request) -> Response:
+        """Return the latest deletion request of the caller, if any."""
+        record_access(
+            request.user,
+            "patient.deletion_request.read",
+            target_type="account_deletion_request",
+        )
+        row = latest_deletion_request(request.user)
+        return Response({"request": _describe_deletion_request(row) if row else None})
+
+    def post(self, request: Request) -> Response:
+        """File a deletion request; a second filing reuses the pending one."""
+        serializer = AccountDeletionRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            row, created = file_deletion_request(
+                request.user,
+                serializer.validated_data["reason"],
+            )
+        except DeletionRequestError as exc:
+            raise DRFValidationError({"reason": _("Invalid reason.")}) from exc
+
+        return Response(
+            {"request": _describe_deletion_request(row)},
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )

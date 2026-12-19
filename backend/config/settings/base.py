@@ -185,6 +185,10 @@ REST_FRAMEWORK = {
         "recovery_complete": "5/min",
         # Encrypted document uploads.
         "document_upload": "20/hour",
+        # Patient account deletion requests.
+        "deletion_request": "5/hour",
+        # Patient record export.
+        "patient_export": "10/hour",
     },
 }
 

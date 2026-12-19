@@ -5,6 +5,7 @@ from __future__ import annotations
 from django.urls import path
 
 from apps.accounts.api import (
+    AccountDeletionRequestView,
     CsrfTokenView,
     DeviceSessionDetailView,
     DeviceSessionListView,
@@ -62,6 +63,11 @@ urlpatterns = [
     path("auth/login/", LoginView.as_view(), name="login"),
     path("auth/logout/", LogoutView.as_view(), name="logout"),
     path("auth/me/", MeView.as_view(), name="me"),
+    path(
+        "patient/account-deletion/",
+        AccountDeletionRequestView.as_view(),
+        name="account-deletion",
+    ),
     path("auth/sessions/", DeviceSessionListView.as_view(), name="sessions"),
     path(
         "auth/sessions/<int:pk>/",

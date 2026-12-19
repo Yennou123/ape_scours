@@ -21,6 +21,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsPatient
 from apps.audit.api import record_access
+from apps.patients.export import export_patient_data
 from apps.patients.models import MedicalEntry
 from apps.patients.serializers import (
     EmergencyCardSerializer,
@@ -157,6 +158,30 @@ class PatientEmergencyCardView(APIView):
         profile = get_or_create_profile(request.user)
         card = regenerate_card(profile)
         return Response(EmergencyCardSerializer(card).data)
+
+
+class PatientExportView(APIView):
+    """Export the caller's portable record as a JSON attachment (PAT-05)."""
+
+    permission_classes = [IsPatient]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "patient_export"
+
+    def get(self, request: Request) -> Response:
+        """Journal the export, then decrypt and return the record."""
+        profile = get_or_create_profile(request.user)
+        record_access(
+            request.user,
+            "patient.export",
+            target_type="patient",
+            target_id=str(profile.pk),
+        )
+
+        response = Response(export_patient_data(profile))
+        response["Content-Disposition"] = f'attachment; filename="dossier-{profile.pk}.json"'
+        response["Cache-Control"] = "no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
 
 
 class PatientSecretCodeView(APIView):

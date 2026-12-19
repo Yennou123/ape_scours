@@ -265,3 +265,74 @@ class AccountRecoveryRequest(models.Model):
     def __str__(self) -> str:
         """Return the reference and status, never personal data."""
         return f"recovery request {self.reference} ({self.status})"
+
+
+class AccountDeletionRequest(models.Model):
+    """A patient's request to delete their account, decided by a human.
+
+    Filing a request never deletes anything by itself: the data stays intact
+    until an administrator processes the request. Only one request may be
+    pending at a time for a given account.
+    """
+
+    class Status(models.TextChoices):
+        """Lifecycle of a deletion request."""
+
+        PENDING = "pending", _("Pending")
+        APPROVED = "approved", _("Approved")
+        REJECTED = "rejected", _("Rejected")
+        COMPLETED = "completed", _("Completed")
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="deletion_requests",
+        verbose_name=_("user"),
+    )
+    reference = models.CharField(
+        _("reference"),
+        max_length=16,
+        unique=True,
+        editable=False,
+    )
+    status = models.CharField(
+        _("status"),
+        max_length=12,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    reason = models.CharField(_("reason"), max_length=500, blank=True)
+    requested_at = models.DateTimeField(_("requested at"), auto_now_add=True)
+    decided_at = models.DateTimeField(_("decided at"), null=True, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="deletion_decisions",
+        verbose_name=_("decided by"),
+    )
+    decision_note = models.TextField(_("decision note"), blank=True)
+    completed_at = models.DateTimeField(_("completed at"), null=True, blank=True)
+
+    class Meta:
+        ordering = ("-requested_at", "-id")
+        verbose_name = _("account deletion request")
+        verbose_name_plural = _("account deletion requests")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user"],
+                condition=models.Q(status="pending"),
+                name="accounts_single_pending_deletion",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["user", "status"],
+                name="accounts_deletion_request_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        """Return the reference and status, never the reason."""
+        return f"deletion request {self.reference} ({self.status})"

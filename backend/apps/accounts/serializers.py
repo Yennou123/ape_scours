@@ -62,6 +62,18 @@ class RecoveryDecisionSerializer(serializers.Serializer):
     )
 
 
+class AccountDeletionRequestSerializer(serializers.Serializer):
+    """Validate a patient's account deletion request."""
+
+    reason = serializers.CharField(
+        max_length=500,
+        required=False,
+        allow_blank=True,
+        default="",
+        trim_whitespace=True,
+    )
+
+
 class RecoveryCompleteSerializer(serializers.Serializer):
     """Validate a recovery reset request."""
 
