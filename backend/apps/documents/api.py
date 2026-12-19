@@ -10,8 +10,9 @@ from __future__ import annotations
 
 from urllib.parse import quote
 
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from rest_framework import status
 from rest_framework.exceptions import ValidationError as DRFValidationError
@@ -20,7 +21,9 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import IsPatient
+from apps.access.api import active_doctor_profile
+from apps.access.models import ShareGrant
+from apps.accounts.permissions import IsDoctor, IsPatient
 from apps.audit.api import record_access
 from apps.documents.models import Document
 from apps.documents.serializers import (
@@ -41,6 +44,20 @@ ACTION_LIST = "patient.document.list"
 ACTION_CREATE = "patient.document.create"
 ACTION_DOWNLOAD = "patient.document.download"
 ACTION_DELETE = "patient.document.delete"
+
+ACTION_DOCTOR_LIST = "doctor.document.list"
+ACTION_DOCTOR_DOWNLOAD = "doctor.document.download"
+ACTION_DOCTOR_DENIED = "doctor.access.denied"
+
+
+def _active_share_for(doctor, patient_id: int) -> ShareGrant | None:
+    """Return the doctor's active consented share on that patient, if any."""
+    return ShareGrant.objects.filter(
+        patient_id=patient_id,
+        doctor=doctor,
+        revoked_at__isnull=True,
+        expires_at__gt=timezone.now(),
+    ).first()
 
 
 class PatientDocumentListCreateView(APIView):
@@ -131,3 +148,82 @@ class PatientDocumentDetailView(APIView):
         )
         document.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class DoctorPatientDocumentsView(APIView):
+    """Doctor: list a patient's documents during an active consented share.
+
+    Documents are never part of the emergency sheet: an emergency access alone
+    never opens them. The listing is journalled before any metadata is read.
+    """
+
+    permission_classes = [IsDoctor]
+
+    def get(self, request: Request, patient_id: int) -> Response:
+        """Return metadata only, never the ciphertext or the key."""
+        doctor = active_doctor_profile(request.user)
+        share = _active_share_for(doctor, patient_id)
+        if share is None:
+            record_access(
+                request.user,
+                ACTION_DOCTOR_DENIED,
+                target_type="patient",
+                target_id=str(patient_id),
+            )
+            raise Http404(_("No active authorisation for this patient."))
+
+        record_access(
+            request.user,
+            ACTION_DOCTOR_LIST,
+            target_type="share_grant",
+            target_id=str(share.pk),
+        )
+        documents = Document.objects.filter(patient_id=patient_id)
+        return Response(DocumentReadSerializer(documents, many=True).data)
+
+
+class DoctorDocumentDetailView(APIView):
+    """Doctor: download one document of a patient during an active share."""
+
+    permission_classes = [IsDoctor]
+
+    def get(self, request: Request, patient_id: int, uid) -> HttpResponse:
+        """Journal the access, then decrypt and stream the file."""
+        doctor = active_doctor_profile(request.user)
+        share = _active_share_for(doctor, patient_id)
+        if share is None:
+            record_access(
+                request.user,
+                ACTION_DOCTOR_DENIED,
+                target_type="patient",
+                target_id=str(patient_id),
+            )
+            raise Http404(_("No active authorisation for this patient."))
+
+        document = Document.objects.filter(patient_id=patient_id, uid=uid).first()
+        if document is None:
+            record_access(
+                request.user,
+                ACTION_DOCTOR_DENIED,
+                target_type=TARGET_TYPE,
+                target_id=str(uid),
+            )
+            raise Http404(_("Document not found."))
+
+        record_access(
+            request.user,
+            ACTION_DOCTOR_DOWNLOAD,
+            target_type=TARGET_TYPE,
+            target_id=str(document.uid),
+        )
+        metadata = read_metadata(document)
+        response = HttpResponse(
+            read_content(document),
+            content_type=metadata["mime"],
+        )
+        response["Content-Disposition"] = (
+            f"attachment; filename*=UTF-8''{quote(metadata['name'], safe='')}"
+        )
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "no-store"
+        return response
