@@ -122,6 +122,7 @@ const ar: Record<TranslationKey, string> = {
   "patient.tabs.shares": "المشاركة",
   "patient.tabs.journal": "سجل الوصول",
   "patient.tabs.export": "التصدير والحذف",
+  "patient.tabs.secret": "الرمز السري",
   "patient.tabs.security": "الحساب والأمان",
   "patient.entries.title": "المدخلات الطبية",
   "patient.entries.type": "نوع المدخل",

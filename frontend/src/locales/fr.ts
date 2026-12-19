@@ -121,6 +121,7 @@ const fr = {
   "patient.tabs.shares": "Partages",
   "patient.tabs.journal": "Journal d'accès",
   "patient.tabs.export": "Export et suppression",
+  "patient.tabs.secret": "Code secret",
   "patient.tabs.security": "Compte et sécurité",
   "patient.entries.title": "Entrées médicales",
   "patient.entries.type": "Type d'entrée",
