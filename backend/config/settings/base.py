@@ -183,6 +183,8 @@ REST_FRAMEWORK = {
         # Lost-everything account recovery.
         "recovery_request": "3/hour",
         "recovery_complete": "5/min",
+        # Encrypted document uploads.
+        "document_upload": "20/hour",
     },
 }
 
