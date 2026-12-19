@@ -1,0 +1,437 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
+
+import { api } from "../../api/client";
+import { errorMessage } from "../../api/errors";
+import { useAuth } from "../../auth/context";
+import { formatDate } from "../../utils/format";
+
+interface DoctorEntry {
+  uid: string;
+  entry_type: string;
+  payload: Record<string, unknown>;
+  include_in_emergency: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+interface ShareRedeemed {
+  patient: number;
+  scope: string;
+  expires_at: string;
+  allows_write: boolean;
+}
+
+interface EmergencyOpened {
+  id: number;
+  patient: number;
+  reason: string;
+  expires_at: string;
+}
+
+interface HistoryItem {
+  kind: string;
+  id: number;
+  patient_id: number;
+  reason?: string;
+  comment?: string;
+  scope?: string;
+  started_at?: string;
+  redeemed_at?: string;
+  expires_at: string;
+  ended_at?: string | null;
+  active: boolean;
+}
+
+interface HistoryPage {
+  next: string | null;
+  previous: string | null;
+  results: HistoryItem[];
+}
+
+const REASONS = [
+  "unconscious",
+  "accident",
+  "incapacitated",
+  "life_threatening",
+  "other",
+] as const;
+
+function relativePath(url: string | null): string | null {
+  if (!url) {
+    return null;
+  }
+  try {
+    const parsed = new URL(url, window.location.origin);
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return url;
+  }
+}
+
+function EntriesView({ entries }: { entries: DoctorEntry[] }) {
+  const { t, i18n } = useTranslation();
+  if (entries.length === 0) {
+    return <p className="muted">{t("doctor.entries.empty")}</p>;
+  }
+  return (
+    <ul className="list">
+      {entries.map((entry) => (
+        <li key={entry.uid}>
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <strong>{t(`entryTypes.${entry.entry_type}`)}</strong>
+            <span className="muted">{formatDate(entry.updated_at, i18n.language)}</span>
+          </div>
+          <pre className="payload">{JSON.stringify(entry.payload, null, 2)}</pre>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default function DoctorDashboard() {
+  const { t, i18n } = useTranslation();
+  const { me } = useAuth();
+  const [tab, setTab] = useState<"share" | "emergency" | "history">("share");
+
+  const [shareCode, setShareCode] = useState("");
+  const [share, setShare] = useState<ShareRedeemed | null>(null);
+  const [emergencyToken, setEmergencyToken] = useState("");
+  const [emergencyReason, setEmergencyReason] = useState<string>("unconscious");
+  const [emergencyComment, setEmergencyComment] = useState("");
+  const [emergency, setEmergency] = useState<EmergencyOpened | null>(null);
+  const [entries, setEntries] = useState<DoctorEntry[] | null>(null);
+  const [history, setHistory] = useState<HistoryPage | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadHistory = useCallback(
+    async (path = "/api/doctor/access-history/") => {
+      try {
+        setHistory(await api<HistoryPage>(path));
+      } catch (caught) {
+        setError(errorMessage(caught, t));
+      }
+    },
+    [t],
+  );
+
+  useEffect(() => {
+    if (tab === "history") {
+      void loadHistory();
+    }
+  }, [tab, loadHistory]);
+
+  const redeem = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    setMessage(null);
+    setShare(null);
+    setEntries(null);
+    try {
+      const data = await api<ShareRedeemed>("/api/doctor/shares/redeem/", {
+        method: "POST",
+        body: { code: shareCode },
+      });
+      setShare(data);
+      setMessage(t("doctor.share.redeemed"));
+    } catch (caught) {
+      setError(errorMessage(caught, t));
+    }
+  };
+
+  const openEmergency = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    setMessage(null);
+    setEmergency(null);
+    setEntries(null);
+    try {
+      const data = await api<EmergencyOpened>("/api/doctor/emergency-access/", {
+        method: "POST",
+        body: {
+          card_token: emergencyToken,
+          reason: emergencyReason,
+          comment: emergencyComment,
+        },
+      });
+      setEmergency(data);
+      setMessage(t("doctor.emergency.opened"));
+    } catch (caught) {
+      setError(errorMessage(caught, t));
+    }
+  };
+
+  const closeEmergency = async () => {
+    if (!emergency) {
+      return;
+    }
+    setError(null);
+    try {
+      await api(`/api/doctor/emergency-access/${emergency.id}/close/`, {
+        method: "POST",
+      });
+      setMessage(t("doctor.emergency.closed"));
+      setEmergency(null);
+      setEntries(null);
+    } catch (caught) {
+      setError(errorMessage(caught, t));
+    }
+  };
+
+  const showEntries = async (patientId: number) => {
+    setError(null);
+    try {
+      setEntries(
+        await api<DoctorEntry[]>(`/api/doctor/patients/${patientId}/entries/`),
+      );
+    } catch (caught) {
+      setError(errorMessage(caught, t));
+    }
+  };
+
+  const nextPath = relativePath(history?.next ?? null);
+  const previousPath = relativePath(history?.previous ?? null);
+
+  return (
+    <div>
+      <h1>{t("dashboard.welcome", { username: me?.username ?? "" })}</h1>
+      <p className="muted">{t("dashboard.role", { role: t("roles.doctor") })}</p>
+      <div className="tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "share"}
+          aria-current={tab === "share"}
+          onClick={() => setTab("share")}
+        >
+          {t("doctor.share.title")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "emergency"}
+          aria-current={tab === "emergency"}
+          onClick={() => setTab("emergency")}
+        >
+          {t("doctor.emergency.title")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "history"}
+          aria-current={tab === "history"}
+          onClick={() => setTab("history")}
+        >
+          {t("doctor.history.title")}
+        </button>
+      </div>
+
+      {message ? (
+        <div className="banner notice" role="status">
+          {message}
+        </div>
+      ) : null}
+      {error ? (
+        <div className="banner error" role="alert">
+          {error}
+        </div>
+      ) : null}
+
+      {tab === "share" ? (
+        <section className="stack">
+          <div className="card">
+            <h2>{t("doctor.share.title")}</h2>
+            <p className="muted">{t("doctor.share.description")}</p>
+            <form onSubmit={(event) => void redeem(event)}>
+              <label>
+                <span>{t("doctor.share.code")}</span>
+                <input
+                  className="mono"
+                  value={shareCode}
+                  onChange={(event) => setShareCode(event.target.value)}
+                  required
+                />
+              </label>
+              <button type="submit">{t("doctor.share.redeem")}</button>
+            </form>
+          </div>
+          {share ? (
+            <div className="card">
+              <p>
+                <strong>{t("doctor.share.patientId")}:</strong> {share.patient}
+              </p>
+              <p>
+                <strong>{t("doctor.share.scope")}:</strong>{" "}
+                {t(`patient.shares.scopes.${share.scope}`)}
+              </p>
+              <p>
+                <strong>{t("doctor.share.expires")}:</strong>{" "}
+                {formatDate(share.expires_at, i18n.language)}
+              </p>
+              <p className="muted">{t("doctor.share.readOnlyNote")}</p>
+              <button
+                type="button"
+                onClick={() => void showEntries(share.patient)}
+              >
+                {t("doctor.share.viewFile")}
+              </button>
+            </div>
+          ) : null}
+          {entries ? (
+            <div className="card">
+              <h3>{t("doctor.share.entriesTitle")}</h3>
+              <EntriesView entries={entries} />
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {tab === "emergency" ? (
+        <section className="stack">
+          <div className="card">
+            <h2>{t("doctor.emergency.title")}</h2>
+            <p className="muted">{t("doctor.emergency.description")}</p>
+            {!emergency ? (
+              <form onSubmit={(event) => void openEmergency(event)}>
+                <label>
+                  <span>{t("doctor.emergency.cardToken")}</span>
+                  <input
+                    className="mono"
+                    value={emergencyToken}
+                    onChange={(event) => setEmergencyToken(event.target.value)}
+                    required
+                  />
+                </label>
+                <label>
+                  <span>{t("doctor.emergency.reason")}</span>
+                  <select
+                    value={emergencyReason}
+                    onChange={(event) => setEmergencyReason(event.target.value)}
+                  >
+                    {REASONS.map((reason) => (
+                      <option key={reason} value={reason}>
+                        {t(`doctor.emergency.reasons.${reason}`)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>{t("doctor.emergency.comment")}</span>
+                  <textarea
+                    maxLength={500}
+                    value={emergencyComment}
+                    onChange={(event) => setEmergencyComment(event.target.value)}
+                  />
+                </label>
+                <button type="submit" className="danger">
+                  {t("doctor.emergency.open")}
+                </button>
+              </form>
+            ) : (
+              <div>
+                <p>
+                  <strong>{t("doctor.emergency.patientId")}:</strong>{" "}
+                  {emergency.patient}
+                </p>
+                <p>
+                  <strong>{t("doctor.emergency.reason")}:</strong>{" "}
+                  {t(`doctor.emergency.reasons.${emergency.reason}`)}
+                </p>
+                <p>
+                  <strong>{t("doctor.emergency.expires")}:</strong>{" "}
+                  {formatDate(emergency.expires_at, i18n.language)}
+                </p>
+                <div className="row">
+                  <button
+                    type="button"
+                    onClick={() => void showEntries(emergency.patient)}
+                  >
+                    {t("doctor.emergency.viewSheet")}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => void closeEmergency()}
+                  >
+                    {t("doctor.emergency.close")}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+          {entries ? (
+            <div className="card">
+              <h3>{t("doctor.emergency.sheetTitle")}</h3>
+              <EntriesView entries={entries} />
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {tab === "history" ? (
+        <section className="stack">
+          <h2>{t("doctor.history.title")}</h2>
+          {history && history.results.length === 0 ? (
+            <p className="muted">{t("doctor.history.empty")}</p>
+          ) : null}
+          {history && history.results.length > 0 ? (
+            <div className="table-wrap card">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{t("doctor.history.kind")}</th>
+                    <th>{t("doctor.history.patient")}</th>
+                    <th>{t("doctor.history.started")}</th>
+                    <th>{t("doctor.history.expires")}</th>
+                    <th>{t("doctor.history.active")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {history.results.map((item) => (
+                    <tr key={`${item.kind}-${item.id}`}>
+                      <td>{t(`doctor.history.kinds.${item.kind}`)}</td>
+                      <td>{item.patient_id}</td>
+                      <td>
+                        {formatDate(
+                          item.started_at ?? item.redeemed_at ?? null,
+                          i18n.language,
+                        )}
+                      </td>
+                      <td>{formatDate(item.expires_at, i18n.language)}</td>
+                      <td>
+                        <span className={`badge ${item.active ? "" : "danger"}`}>
+                          {item.active
+                            ? t("doctor.history.active")
+                            : t("doctor.history.inactive")}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          <div className="row">
+            <button
+              type="button"
+              className="secondary"
+              disabled={!previousPath}
+              onClick={() => previousPath && void loadHistory(previousPath)}
+            >
+              {t("hadmin.log.prev")}
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={!nextPath}
+              onClick={() => nextPath && void loadHistory(nextPath)}
+            >
+              {t("hadmin.log.next")}
+            </button>
+          </div>
+        </section>
+      ) : null}
+    </div>
+  );
+}
