@@ -47,11 +47,24 @@ def queue_emergency_access_notification(access: EmergencyAccess) -> Notification
     )
 
 
-def render(notification: Notification) -> tuple[str, str]:
-    """Return the localized subject and body of a notice."""
-    if notification.kind != Notification.Kind.EMERGENCY_ACCESS:
-        raise ValueError("Unknown notification kind.")
+def queue_deletion_decision_notification(request_row) -> Notification:
+    """Queue the patient's notice for a deletion decision.
 
+    Called inside the decision transaction: the notice exists if and only if
+    the decision exists. Only the opaque reference and status are stored.
+    """
+    return Notification.objects.create(
+        recipient=request_row.user,
+        kind=Notification.Kind.DELETION_DECIDED,
+        context={
+            "reference": request_row.reference,
+            "status": request_row.status,
+        },
+    )
+
+
+def _render_emergency_access(notification: Notification) -> tuple[str, str]:
+    """Render the notice for one break-glass access."""
     from apps.access.models import EmergencyAccess  # local: keep app layers apart
 
     context = notification.context or {}
@@ -68,6 +81,36 @@ def render(notification: Notification) -> tuple[str, str]:
         "reason": reason,
     }
     return subject, body
+
+
+def _render_deletion_decision(notification: Notification) -> tuple[str, str]:
+    """Render the notice for an account deletion decision."""
+    context = notification.context or {}
+    reference = context.get("reference", "")
+    if context.get("status") == "approved":
+        subject = gettext("APE-scours account deletion approved")
+        body = gettext(
+            "Your account deletion request %(reference)s was approved. An "
+            "administrator will delete your account and your medical record. "
+            "If you did not ask for this, contact the platform support."
+        ) % {"reference": reference}
+    else:
+        subject = gettext("APE-scours account deletion refused")
+        body = gettext(
+            "Your account deletion request %(reference)s was refused. Your "
+            "account and your medical record remain unchanged. Contact the "
+            "platform support for details."
+        ) % {"reference": reference}
+    return subject, body
+
+
+def render(notification: Notification) -> tuple[str, str]:
+    """Return the localized subject and body of a notice."""
+    if notification.kind == Notification.Kind.EMERGENCY_ACCESS:
+        return _render_emergency_access(notification)
+    if notification.kind == Notification.Kind.DELETION_DECIDED:
+        return _render_deletion_decision(notification)
+    raise ValueError("Unknown notification kind.")
 
 
 def _mark_failed(notification: Notification, error: str) -> None:

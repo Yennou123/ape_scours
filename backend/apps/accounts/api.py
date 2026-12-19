@@ -24,6 +24,10 @@ from rest_framework.views import APIView
 
 from apps.accounts.deletion import (
     DeletionRequestError,
+    DeletionStateError,
+    decide_deletion_request,
+    deletion_requests,
+    execute_deletion_request,
     file_deletion_request,
     latest_deletion_request,
 )
@@ -59,6 +63,7 @@ from apps.accounts.registration import (
 )
 from apps.accounts.serializers import (
     AccountDeletionRequestSerializer,
+    DeletionDecisionSerializer,
     EmailOnlySerializer,
     EmailTokenSerializer,
     LoginSerializer,
@@ -608,3 +613,73 @@ class AccountDeletionRequestView(APIView):
             {"request": _describe_deletion_request(row)},
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+
+
+def _describe_admin_deletion_request(row) -> dict[str, object]:
+    """Serialise a deletion request for the super administrator."""
+    user = row.user
+    return {
+        "id": row.pk,
+        "reference": row.reference,
+        "status": row.status,
+        "reason": row.reason,
+        "user_id": user.pk if user else None,
+        "username": user.get_username() if user else None,
+        "email": user.email if user else None,
+        "requested_at": row.requested_at.isoformat(),
+        "decided_at": row.decided_at.isoformat() if row.decided_at else None,
+        "decided_by": row.decided_by_id,
+        "decision_note": row.decision_note,
+        "completed_at": row.completed_at.isoformat() if row.completed_at else None,
+    }
+
+
+class DeletionRequestListView(APIView):
+    """Super administrator: list every account deletion request."""
+
+    permission_classes = [IsSuperAdmin]
+
+    def get(self, request: Request) -> Response:
+        """Return the requests, newest first, with the applicant details."""
+        record_access(
+            request.user,
+            "super.deletion_requests.read",
+            target_type="account_deletion_request",
+        )
+        rows = deletion_requests()
+        return Response({"requests": [_describe_admin_deletion_request(row) for row in rows]})
+
+
+class DeletionRequestDecisionView(APIView):
+    """Super administrator: approve or reject a pending deletion request."""
+
+    permission_classes = [IsSuperAdmin]
+
+    def post(self, request: Request, pk: int) -> Response:
+        """Record the human decision and notify the patient by email."""
+        serializer = DeletionDecisionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            row = decide_deletion_request(
+                pk,
+                request.user,
+                approve=serializer.validated_data["approve"],
+                note=serializer.validated_data["note"],
+            )
+        except DeletionStateError as exc:
+            raise NotFound(_("Unknown deletion request.")) from exc
+        return Response({"request": _describe_admin_deletion_request(row)})
+
+
+class DeletionRequestExecuteView(APIView):
+    """Super administrator: delete the account of an approved request."""
+
+    permission_classes = [IsSuperAdmin]
+
+    def post(self, request: Request, pk: int) -> Response:
+        """Erase the account and its medical data, keeping the request record."""
+        try:
+            row = execute_deletion_request(pk, request.user)
+        except DeletionStateError as exc:
+            raise NotFound(_("Unknown deletion request.")) from exc
+        return Response({"request": _describe_admin_deletion_request(row)})

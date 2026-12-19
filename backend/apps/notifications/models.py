@@ -23,6 +23,7 @@ class Notification(models.Model):
         """Events that notify a patient."""
 
         EMERGENCY_ACCESS = "emergency_access", _("Emergency access")
+        DELETION_DECIDED = "deletion_decided", _("Account deletion decided")
 
     class Status(models.TextChoices):
         """Delivery state of a notice."""

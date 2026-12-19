@@ -7,6 +7,9 @@ from django.urls import path
 from apps.accounts.api import (
     AccountDeletionRequestView,
     CsrfTokenView,
+    DeletionRequestDecisionView,
+    DeletionRequestExecuteView,
+    DeletionRequestListView,
     DeviceSessionDetailView,
     DeviceSessionListView,
     LoginView,
@@ -67,6 +70,21 @@ urlpatterns = [
         "patient/account-deletion/",
         AccountDeletionRequestView.as_view(),
         name="account-deletion",
+    ),
+    path(
+        "super/deletion-requests/",
+        DeletionRequestListView.as_view(),
+        name="super-deletion-requests",
+    ),
+    path(
+        "super/deletion-requests/<int:pk>/decision/",
+        DeletionRequestDecisionView.as_view(),
+        name="super-deletion-decision",
+    ),
+    path(
+        "super/deletion-requests/<int:pk>/execute/",
+        DeletionRequestExecuteView.as_view(),
+        name="super-deletion-execute",
     ),
     path("auth/sessions/", DeviceSessionListView.as_view(), name="sessions"),
     path(

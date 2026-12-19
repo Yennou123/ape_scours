@@ -74,6 +74,10 @@ class AccountDeletionRequestSerializer(serializers.Serializer):
     )
 
 
+class DeletionDecisionSerializer(RecoveryDecisionSerializer):
+    """Validate a super administrator's decision on a deletion request."""
+
+
 class RecoveryCompleteSerializer(serializers.Serializer):
     """Validate a recovery reset request."""
 
