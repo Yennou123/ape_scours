@@ -8,7 +8,8 @@ procédure recommandée pour chacun.
 
 ## 1. Antivirus des documents
 
-**Statut : intégration disponible, désactivée par défaut en développement.**
+**Statut : intégration validée contre un démon ClamAV réel le 20 décembre 2026,
+désactivée par défaut en développement.**
 
 - Le client ClamAV est dans `backend/apps/documents/antivirus.py`. Il utilise le
   protocole INSTREAM du démon ClamAV et uniquement la bibliothèque standard
@@ -52,6 +53,20 @@ quelques minutes et vérifier les journaux du conteneur.
 
 Tests automatisés : `backend/apps/documents/tests/test_antivirus.py` et
 `backend/apps/documents/tests/test_documents.py`.
+
+### Validation réelle effectuée
+
+Contre le conteneur `clamav/clamav:stable` démarré via le profil Docker :
+
+```text
+clean PDF -> accepted
+EICAR -> detected (VirusDetected)
+unreachable daemon -> refused (AntivirusUnavailable)
+```
+
+Conclusion : un document propre est accepté, le fichier de test EICAR est
+détecté et refusé, et un démon configuré mais injoignable provoque un refus
+(HTTP 503) au lieu d’un stockage non analysé.
 
 ## 2. Passkey sur appareil physique
 
