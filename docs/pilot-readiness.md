@@ -148,7 +148,7 @@ Consigner la date, le modèle d’appareil, la version du système et le résult
 
 ## 3. CI GitHub Actions
 
-**Statut : workflow prêt, pas encore exécuté sur GitHub.**
+**Statut : workflow exécuté et vert sur GitHub Actions le 20 décembre 2026.**
 
 Le fichier `.github/workflows/ci.yml` lance :
 
@@ -157,10 +157,9 @@ Le fichier `.github/workflows/ci.yml` lance :
   `pip-audit` ;
 - frontend : `npm ci`, lint, tests, build PWA, `npm audit --omit=dev`.
 
-Le workflow doit être observé lors du premier push ou de la première pull
-request. Un push initial vers `origin/main` a été effectué ; l’onglet Actions du
-dépôt GitHub reste à vérifier manuellement (dépôt privé, statut non consultable
-depuis la machine de développement).
+Le dépôt étant public, les exécutions sont consultables dans l’onglet Actions
+(`https://github.com/Yennou123/ape_scours/actions`). Le push initial et le push
+des tâches A à E ont abouti à un run `CI` réussi.
 
 ## 4. Compte fictif de la base de développement
 
