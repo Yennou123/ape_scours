@@ -25,6 +25,9 @@ if DEFAULT_FROM_EMAIL.endswith("@localhost"):
 
 # HTTPS and transport security.
 SECURE_SSL_REDIRECT = True
+# Caddy terminates TLS and forwards X-Forwarded-Proto; trust it so Django
+# detects HTTPS without redirecting in a loop.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SECURE_HSTS_SECONDS = 31_536_000

@@ -69,7 +69,8 @@ def test_production_settings_enforce_transport_and_clickjacking() -> None:
         "'preload': prod.SECURE_HSTS_PRELOAD, "
         "'nosniff': prod.SECURE_CONTENT_TYPE_NOSNIFF, "
         "'referrer': prod.SECURE_REFERRER_POLICY, "
-        "'frame': prod.X_FRAME_OPTIONS}))"
+        "'frame': prod.X_FRAME_OPTIONS, "
+        "'proxy': list(prod.SECURE_PROXY_SSL_HEADER)}))"
     )
     result = subprocess.run(
         [sys.executable, "-c", code],
@@ -92,4 +93,5 @@ def test_production_settings_enforce_transport_and_clickjacking() -> None:
         "nosniff": True,
         "referrer": "no-referrer",
         "frame": "DENY",
+        "proxy": ["HTTP_X_FORWARDED_PROTO", "https"],
     }
