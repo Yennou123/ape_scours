@@ -7,6 +7,7 @@ import DocumentsTab from "./DocumentsTab";
 import EntriesTab from "./EntriesTab";
 import ExportTab from "./ExportTab";
 import JournalTab from "./JournalTab";
+import PhoneNotificationsTab from "./PhoneNotificationsTab";
 import SecretCodeTab from "./SecretCodeTab";
 import SharesTab from "./SharesTab";
 
@@ -17,6 +18,7 @@ const TABS = [
   "shares",
   "journal",
   "secret",
+  "phone",
   "export",
 ] as const;
 
@@ -51,6 +53,7 @@ export default function PatientDashboard() {
       {tab === "shares" ? <SharesTab /> : null}
       {tab === "journal" ? <JournalTab /> : null}
       {tab === "secret" ? <SecretCodeTab /> : null}
+      {tab === "phone" ? <PhoneNotificationsTab /> : null}
       {tab === "export" ? <ExportTab /> : null}
     </div>
   );
