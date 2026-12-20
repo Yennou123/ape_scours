@@ -4,7 +4,8 @@ Mise à jour : 20 décembre 2026.
 
 Statut : prototype fonctionnel, **données fictives uniquement**. Ce document
 liste les points qui ne peuvent pas être entièrement clos dans le dépôt et la
-procédure recommandée pour chacun.
+procédure recommandée pour chacun. Le guide de déploiement et d’activation des
+services payants figure dans `docs/deployment.md`.
 
 ## 1. Antivirus des documents
 
