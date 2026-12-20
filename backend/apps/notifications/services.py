@@ -16,6 +16,8 @@ from django.utils import timezone
 from django.utils.translation import gettext
 
 from apps.notifications.models import Notification
+from apps.notifications.sms import MAX_BODY_LENGTH as SMS_MAX_BODY_LENGTH
+from apps.notifications.sms import send_sms
 
 if TYPE_CHECKING:
     from apps.access.models import EmergencyAccess
@@ -29,22 +31,56 @@ MAX_SEND_ATTEMPTS = 5
 ERROR_NO_ADDRESS = "no_address"
 ERROR_TRANSPORT = "transport_error"
 
+#: Maximum display lengths copied into one SMS notice.
+SMS_FIELD_LIMIT = 80
+SMS_DATE_LIMIT = 40
 
-def queue_emergency_access_notification(access: EmergencyAccess) -> Notification:
-    """Queue the patient's notice for one break-glass access.
 
-    Called inside the access transaction: the notice exists if and only if
-    the access exists. Only display values are stored, never medical content.
+def _bounded(value: object, limit: int) -> str:
+    """Collapse whitespace and cap a display value used in a notice."""
+    text = " ".join(str(value or "").split())
+    if len(text) <= limit:
+        return text
+    return text[: limit - 1].rstrip() + "…"
+
+
+def queue_emergency_access_notification(access: EmergencyAccess) -> list[Notification]:
+    """Queue the patient's notices for one break-glass access.
+
+    An email is always queued. An SMS is queued only when the patient has a
+    verified phone number and explicitly enabled SMS notifications. Called
+    inside the access transaction: the notices exist if and only if the
+    access exists. Only display values are stored, never medical content or
+    the phone number.
     """
-    return Notification.objects.create(
-        recipient=access.patient.user,
-        kind=Notification.Kind.EMERGENCY_ACCESS,
-        context={
-            "hospital": access.doctor.hospital.name,
-            "reason": access.reason,
-            "started_at": access.started_at.isoformat(),
-        },
-    )
+    context = {
+        "hospital": access.doctor.hospital.name,
+        "reason": access.reason,
+        "started_at": access.started_at.isoformat(),
+    }
+    notifications = [
+        Notification.objects.create(
+            recipient=access.patient.user,
+            kind=Notification.Kind.EMERGENCY_ACCESS,
+            channel=Notification.Channel.EMAIL,
+            context=context,
+        )
+    ]
+    patient = access.patient
+    if (
+        patient.encrypted_phone
+        and patient.phone_verified_at is not None
+        and patient.sms_notifications_enabled
+    ):
+        notifications.append(
+            Notification.objects.create(
+                recipient=patient.user,
+                kind=Notification.Kind.EMERGENCY_ACCESS,
+                channel=Notification.Channel.SMS,
+                context=context,
+            )
+        )
+    return notifications
 
 
 def queue_deletion_decision_notification(request_row) -> Notification:
@@ -113,6 +149,55 @@ def render(notification: Notification) -> tuple[str, str]:
     raise ValueError("Unknown notification kind.")
 
 
+def render_sms(notification: Notification) -> str:
+    """Render a bounded SMS body from display values only."""
+    from apps.access.models import EmergencyAccess  # local: keep app layers apart
+
+    if notification.kind != Notification.Kind.EMERGENCY_ACCESS:
+        raise ValueError("Unsupported SMS notification kind.")
+    context = notification.context or {}
+    reason = dict(EmergencyAccess.Reason.choices).get(context.get("reason", ""), "")
+    body = gettext(
+        "APE-scours: emergency access to your record at %(hospital)s "
+        "(%(date)s). Reason: %(reason)s. Check your access journal."
+    ) % {
+        "hospital": _bounded(context.get("hospital", ""), SMS_FIELD_LIMIT),
+        "date": _bounded(context.get("started_at", ""), SMS_DATE_LIMIT),
+        "reason": _bounded(reason, SMS_FIELD_LIMIT),
+    }
+    if len(body) > SMS_MAX_BODY_LENGTH:
+        return body[: SMS_MAX_BODY_LENGTH - 1].rstrip() + "…"
+    return body
+
+
+def _delivery_address(notification: Notification) -> str:
+    """Resolve a delivery address without ever logging or storing it.
+
+    For SMS, the current consent state and the patient's encrypted number are
+    read at delivery time. A missed, unverified, disabled or unreadable number
+    returns an empty address so the notice fails without trying a provider.
+    """
+    if notification.channel != Notification.Channel.SMS:
+        return (notification.recipient.email or "").strip()
+
+    from apps.patients.models import PatientProfile  # local: keep app layers apart
+    from apps.patients.phone import PhoneVerificationError, decrypt_phone
+
+    profile = PatientProfile.objects.filter(user_id=notification.recipient_id).first()
+    if (
+        profile is None
+        or not profile.encrypted_phone
+        or profile.phone_verified_at is None
+        or not profile.sms_notifications_enabled
+    ):
+        return ""
+    try:
+        return decrypt_phone(profile)
+    except PhoneVerificationError:
+        logger.warning("notification.sms_address_unreadable")
+        return ""
+
+
 def _mark_failed(notification: Notification, error: str) -> None:
     """Store a final failure, without any transport detail."""
     notification.status = Notification.Status.FAILED
@@ -137,21 +222,24 @@ def deliver_pending(limit: int = 100) -> dict[str, int]:
 
     for notification in pending:
         notification.attempts += 1
-        address = (notification.recipient.email or "").strip()
+        address = _delivery_address(notification)
         if not address:
             _mark_failed(notification, ERROR_NO_ADDRESS)
             stats["failed"] += 1
             continue
 
-        subject, body = render(notification)
         try:
-            send_mail(
-                subject,
-                body,
-                settings.DEFAULT_FROM_EMAIL,
-                [address],
-                fail_silently=False,
-            )
+            if notification.channel == Notification.Channel.SMS:
+                send_sms(address, render_sms(notification))
+            else:
+                subject, body = render(notification)
+                send_mail(
+                    subject,
+                    body,
+                    settings.DEFAULT_FROM_EMAIL,
+                    [address],
+                    fail_silently=False,
+                )
         except Exception:  # noqa: BLE001 - the notice must never crash the worker
             logger.warning("notification.delivery_failed")
             notification.last_error = ERROR_TRANSPORT

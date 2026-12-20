@@ -10,7 +10,7 @@ from apps.notifications.services import MAX_SEND_ATTEMPTS, deliver_pending
 class Command(BaseCommand):
     """Send pending notifications, for cron or a systemd timer."""
 
-    help = "Deliver pending patient notifications (email)."
+    help = "Deliver pending patient notifications (email and SMS)."
 
     def add_arguments(self, parser: CommandParser) -> None:
         """Allow bounding one run."""

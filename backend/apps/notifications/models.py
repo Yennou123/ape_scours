@@ -19,6 +19,12 @@ class Notification(models.Model):
     never a medical payload, never a file, never a password.
     """
 
+    class Channel(models.TextChoices):
+        """How a notice is delivered."""
+
+        EMAIL = "email", _("Email")
+        SMS = "sms", _("SMS")
+
     class Kind(models.TextChoices):
         """Events that notify a patient."""
 
@@ -37,6 +43,12 @@ class Notification(models.Model):
         on_delete=models.CASCADE,
         related_name="notifications",
         verbose_name=_("recipient"),
+    )
+    channel = models.CharField(
+        _("channel"),
+        max_length=8,
+        choices=Channel.choices,
+        default=Channel.EMAIL,
     )
     kind = models.CharField(_("kind"), max_length=40, choices=Kind.choices)
     context = models.JSONField(_("context"), default=dict, blank=True)
@@ -65,4 +77,4 @@ class Notification(models.Model):
 
     def __str__(self) -> str:
         """Return a neutral identification, never the recipient address."""
-        return f"notification #{self.pk} ({self.kind}, {self.status})"
+        return f"notification #{self.pk} ({self.kind}, {self.channel}, {self.status})"
