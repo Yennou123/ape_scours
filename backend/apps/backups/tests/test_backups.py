@@ -181,6 +181,21 @@ def test_create_backup_writes_only_ciphertext_and_prunes_old_files(tmp_path, mon
     assert leftovers == []
 
 
+def test_create_backup_reports_unwritable_storage_without_traceback(
+    monkeypatch,
+) -> None:
+    """A storage permission error becomes a generic BackupUnavailable."""
+    monkeypatch.setattr(services, "dump_database", lambda: PLAINTEXT)
+
+    def denied(*args, **kwargs):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(services.os, "open", denied)
+
+    with pytest.raises(services.BackupUnavailable, match="Unable to write"):
+        services.create_backup()
+
+
 def test_create_backup_uploads_to_s3_compatible_store(settings, monkeypatch) -> None:
     """A configured bucket receives the encrypted blob with the expected key."""
     settings.BACKUP_S3_ENDPOINT_URL = "https://s3.example.test"
@@ -270,6 +285,8 @@ def test_restore_database_pipes_plaintext_to_pg_restore(
         "--if-exists",
         "--no-owner",
         "--no-privileges",
+        "--dbname",
+        "ape_scours",
     ]
     assert kwargs["input"] == PLAINTEXT
     assert "fictitious-db-password" not in command
@@ -293,6 +310,21 @@ def test_restore_database_rejects_wrong_key_and_missing_file(
 
     settings.BACKUP_ENCRYPTION_KEY = base64.b64encode(b"z" * services.KEY_SIZE).decode()
     with pytest.raises(services.BackupCryptoError):
+        services.restore_database(path)
+
+
+def test_restore_database_reports_pg_restore_failure_generically(
+    tmp_path, postgres_databases, monkeypatch
+) -> None:
+    """A non-zero pg_restore exit raises a generic BackupUnavailable."""
+    path = encrypted_file(tmp_path / "backups")
+    monkeypatch.setattr(
+        services.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout=b"", stderr=b"x"),
+    )
+
+    with pytest.raises(services.BackupUnavailable, match="restore failed"):
         services.restore_database(path)
 
 

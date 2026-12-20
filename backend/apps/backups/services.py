@@ -208,7 +208,10 @@ def create_backup(*, now: datetime | None = None) -> dict[str, Any]:
     """Dump, encrypt, store locally, optionally upload and prune old files."""
     key = decode_backup_key(getattr(settings, "BACKUP_ENCRYPTION_KEY", ""))
     directory = Path(settings.BACKUP_DIR)
-    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    except OSError as exc:
+        raise BackupUnavailable("Backup storage is not writable.") from exc
 
     plaintext = dump_database()
     blob = encrypt_backup(plaintext, key)
@@ -220,18 +223,21 @@ def create_backup(*, now: datetime | None = None) -> dict[str, Any]:
     target = directory / name
     temporary = directory / f".{name}.tmp"
 
-    descriptor = os.open(
-        temporary,
-        os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
-        0o600,
-    )
     try:
+        descriptor = os.open(
+            temporary,
+            os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+            0o600,
+        )
         with os.fdopen(descriptor, "wb") as handle:
             handle.write(blob)
+        os.replace(temporary, target)
+    except OSError as exc:
+        temporary.unlink(missing_ok=True)
+        raise BackupUnavailable("Unable to write the backup.") from exc
     except Exception:
         temporary.unlink(missing_ok=True)
         raise
-    os.replace(temporary, target)
 
     uploaded = upload_to_s3(name, blob)
     keep_days = int(getattr(settings, "BACKUP_RETENTION_DAYS", 7))
@@ -260,6 +266,9 @@ def restore_database(backup_path: str | Path) -> None:
         "--if-exists",
         "--no-owner",
         "--no-privileges",
+        # The dump is read from stdin, so pg_restore requires an explicit target.
+        "--dbname",
+        env["PGDATABASE"],
     ]
     try:
         result = subprocess.run(  # noqa: S603 - fixed executable, no user arguments
