@@ -244,6 +244,17 @@ if EMAIL_USE_TLS and EMAIL_USE_SSL:
     raise ImproperlyConfigured("EMAIL_USE_TLS and EMAIL_USE_SSL are mutually exclusive.")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "no-reply@localhost")
 
+# Optional SMS delivery (PAT-09 emergency notices). An empty SMS_PROVIDER
+# disables outbound SMS. Supported providers: twilio, vonage, generic (any
+# Moroccan aggregator exposing a JSON HTTP endpoint with a bearer token).
+SMS_PROVIDER = (env("SMS_PROVIDER", "") or "").strip().lower()
+SMS_API_URL = env("SMS_API_URL", "")
+SMS_ACCOUNT_SID = env("SMS_ACCOUNT_SID", "")
+SMS_API_KEY = env("SMS_API_KEY", "")
+SMS_API_SECRET = env("SMS_API_SECRET", "")
+SMS_SENDER = env("SMS_SENDER", "")
+SMS_TIMEOUT = float(env("SMS_TIMEOUT", "10"))
+
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 

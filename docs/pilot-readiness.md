@@ -68,6 +68,30 @@ Conclusion : un document propre est accepté, le fichier de test EICAR est
 détecté et refusé, et un démon configuré mais injoignable provoque un refus
 (HTTP 503) au lieu d’un stockage non analysé.
 
+## 1 bis. SMS transactionnels (PAT-09)
+
+**Statut : transport prêt et testé, désactivé par défaut.**
+
+- Client : `backend/apps/notifications/sms.py`, bibliothèque standard uniquement.
+- Fournisseurs configurables par `SMS_PROVIDER` :
+  - `twilio` : `SMS_ACCOUNT_SID`, `SMS_API_KEY` (auth token), `SMS_SENDER` ;
+  - `vonage` : `SMS_API_KEY`, `SMS_API_SECRET`, `SMS_SENDER` ;
+  - `generic` : agrégateur marocain exposant une API JSON — `SMS_API_URL`
+    (HTTPS obligatoire), `SMS_API_KEY` (jeton Bearer), `SMS_SENDER`. Corps
+    envoyé : `{"to": "+212...", "sender": "...", "text": "..."}`.
+- Numéros normalisés en E.164 (`06 12 34 56 78` → `+212612345678`).
+- `SMS_PROVIDER` vide désactive l’envoi (`SmsNotConfigured`). Les logs ne
+  contiennent jamais le numéro, le texte ni les secrets.
+- Tests : `backend/apps/notifications/tests/test_sms.py`.
+
+### Prérequis avant activation
+
+Le modèle actuel ne contient encore aucun numéro de téléphone : ni sur le
+compte patient, ni sous forme de contact d’urgence structuré (les contacts
+sont des entrées médicales chiffrées au format libre). Il reste donc à décider
+et implémenter la collecte/vérification du numéro patient et/ou des contacts
+d’urgence, puis à brancher l’outbox SMS dessus. Aucun schéma n’a été inventé.
+
 ## 2. Passkey sur appareil physique
 
 **Statut : non réalisable dans l’environnement de développement actuel.**
