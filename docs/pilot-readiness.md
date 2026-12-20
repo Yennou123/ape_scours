@@ -95,8 +95,9 @@ d’urgence, puis à brancher l’outbox SMS dessus. Aucun schéma n’a été i
 
 ## 1 ter. Sauvegardes chiffrées et restauration
 
-**Statut : commandes et service Docker prêts, restauration réelle non encore
-exécutée sur une base PostgreSQL de production.**
+**Statut : exercice réel de sauvegarde et de restauration réussi le
+20 décembre 2026 sur une base PostgreSQL 16 de test locale. Reste à refaire
+l’exercice sur le serveur de production et avec le stockage S3-compatible réel.
 
 - `manage.py backup_database` lance `pg_dump --format=custom`, chiffre le dump
   en AES-256-GCM avec `BACKUP_ENCRYPTION_KEY` (clé 32 octets en base64,
@@ -111,9 +112,28 @@ exécutée sur une base PostgreSQL de production.**
 - `manage.py restore_database <fichier> --confirm` déchiffre en mémoire et
   alimente `pg_restore` ; sans `--confirm`, la commande refuse de s’exécuter.
 - Le service Compose `backup` exécute une sauvegarde par jour dans le volume
-  `backup-data`. L’image backend embarque `postgresql-client`.
+  `backup-data`. L’image backend embarque `postgresql-client-16`, aligné sur
+  PostgreSQL 16 (un client 17 émet des ordres refusés par le serveur 16 lors
+  de la restauration).
 - Tests : `backend/apps/backups/tests/test_backups.py` (chiffrement,
-  altération, clé absente, envoi S3 simulé, purge, refus sans confirmation).
+  altération, clé absente, envoi S3 simulé, purge, refus sans confirmation,
+  erreurs d’écriture et échec de `pg_restore`).
+
+### Exercice réel effectué
+
+Contre la base PostgreSQL 16 de développement, via l’image backend de
+production et un volume Docker neuf :
+
+```text
+backup: backup=ape-backup-20261220T223408Z.dump.enc bytes=106432 uploaded=false pruned=0
+restore completed
+restore exit: 0 in 5.29s
+source tables: 28, rows: 182; restored tables: 28, rows: 182; differing tables: 0
+```
+
+L’exercice a révélé et fait corriger trois défauts : volume `/app/backups`
+appartenant à `root` (image Docker), `pg_restore` sans `--dbname` sur une
+entrée standard, et client PostgreSQL 17 face à un serveur 16.
 
 ### Prérequis avant pilote
 
@@ -121,8 +141,8 @@ exécutée sur une base PostgreSQL de production.**
   escrow séparé) : sans elle, aucune restauration n’est possible.
 - Créer le bucket S3-compatible et ses identifiants, puis vérifier un envoi
   réel.
-- Exécuter une restauration réelle sur une base de test et mesurer le délai de
-  rétablissement (objectif : moins de 4 h, perte maximale 24 h).
+- Refaire l’exercice de restauration sur une base de test du serveur de
+  production et mesurer le délai (objectif : moins de 4 h, perte maximale 24 h).
 - Planifier une copie hors site indépendante du fournisseur d’hébergement.
 
 ## 2. Passkey sur appareil physique
