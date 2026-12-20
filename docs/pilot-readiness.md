@@ -1,0 +1,107 @@
+# Préparation du pilote — points ouverts
+
+Mise à jour : 20 décembre 2026.
+
+Statut : prototype fonctionnel, **données fictives uniquement**. Ce document
+liste les points qui ne peuvent pas être entièrement clos dans le dépôt et la
+procédure recommandée pour chacun.
+
+## 1. Antivirus des documents
+
+**Statut : intégration disponible, désactivée par défaut en développement.**
+
+- Le client ClamAV est dans `backend/apps/documents/antivirus.py`. Il utilise le
+  protocole INSTREAM du démon ClamAV et uniquement la bibliothèque standard
+  Python : aucune dépendance Python supplémentaire.
+- L’analyse a lieu **avant** le chiffrement et l’écriture en base.
+- Si `CLAMAV_HOST` est vide, l’analyse est ignorée. C’est le réglage de
+  développement du prototype.
+- Si `CLAMAV_HOST` est défini mais que le démon est injoignable ou répond de
+  façon inattendue, l’envoi est refusé avec un HTTP 503 : l’application ne
+  stocke jamais un document non analysé en mode configuré.
+- Un document détecté comme infecté est refusé avec un HTTP 400 générique,
+  sans exposer le nom du fichier ni le contenu.
+
+### Activer ClamAV en local
+
+```bash
+docker compose --profile antivirus up -d clamav
+```
+
+Puis, dans `.env` (l’API tourne sur l’hôte) :
+
+```dotenv
+CLAMAV_HOST=127.0.0.1
+CLAMAV_PORT=3310
+CLAMAV_TIMEOUT=10
+```
+
+Le premier démarrage du conteneur télécharge la base de signatures ; prévoir
+quelques minutes et vérifier les journaux du conteneur.
+
+### Avant le pilote
+
+- Déployer un démon ClamAV accessible par l’API et définir `CLAMAV_HOST` dans
+  l’environnement de production.
+- Superviser la disponibilité du démon : une panne bloque les envois (comportement
+  volontaire de refus par défaut).
+- Mettre à jour les signatures automatiquement et vérifier régulièrement leur
+  fraîcheur.
+- Tester un fichier EICAR dans un environnement de recette, jamais avec une
+  donnée médicale réelle.
+
+Tests automatisés : `backend/apps/documents/tests/test_antivirus.py` et
+`backend/apps/documents/tests/test_documents.py`.
+
+## 2. Passkey sur appareil physique
+
+**Statut : non réalisable dans l’environnement de développement actuel.**
+
+Les parcours d’enregistrement et de connexion ont été validés avec un
+authentificateur virtuel (CDP/Edge headless), mais pas encore avec un capteur
+biométrique réel. Avant le pilote, exécuter cette vérification manuelle sur au
+moins un Android et un iPhone :
+
+1. Créer un compte patient fictif et enregistrer une passkey avec l’empreinte
+   ou le visage de l’appareil.
+2. Se déconnecter, puis se reconnecter avec la passkey et confirmer que le
+   serveur ne reçoit aucun gabarit biométrique.
+3. Vérifier que la connexion par mot de passe et TOTP fonctionne toujours en
+   secours.
+4. Vérifier que la révocation d’une passkey et la déconnexion à distance
+   fonctionnent.
+5. Rejouer le parcours avec un médecin désactivé : la passkey doit être refusée.
+
+Consigner la date, le modèle d’appareil, la version du système et le résultat.
+
+## 3. CI GitHub Actions
+
+**Statut : workflow prêt, pas encore exécuté sur GitHub.**
+
+Le fichier `.github/workflows/ci.yml` lance :
+
+- backend : PostgreSQL 16, `manage.py check`, contrôle des migrations,
+  `ruff check`, `ruff format --check`, `pytest`, `bandit` (moyennes et hautes),
+  `pip-audit` ;
+- frontend : `npm ci`, lint, tests, build PWA, `npm audit --omit=dev`.
+
+Le workflow doit être observé lors du premier push ou de la première pull
+request. Aucun push n’a été effectué depuis la machine de développement.
+
+## 4. Compte fictif de la base de développement
+
+Le compte `fictitious-passkey-patient` et ses deux passkeys ont été supprimés de
+`backend/dev.sqlite3`. Cette base est ignorée par Git et ne contient que des
+données de démonstration.
+
+## 5. Décisions hors code
+
+Les sujets suivants restent nécessaires avant un pilote réel et ne peuvent pas
+être tranchés par le code seul :
+
+- pays de déploiement initial, hébergeur et localisation des données ;
+- fournisseur SMS pour les notifications ;
+- durées de conservation et procédure d’effacement ;
+- processus humain de vérification des hôpitaux ;
+- revue juridique et désignation d’un DPO ;
+- audit de sécurité externe avant toute donnée médicale réelle.
