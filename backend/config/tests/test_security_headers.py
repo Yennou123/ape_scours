@@ -54,6 +54,8 @@ def test_production_settings_enforce_transport_and_clickjacking() -> None:
             "MASTER_KEY": "bW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW0=",
             "ALLOWED_HOSTS": "example.test",
             "DATABASE_URL": "postgresql://user:pass@localhost:5432/ape_scours",
+            "EMAIL_HOST": "smtp.example.test",
+            "DEFAULT_FROM_EMAIL": "no-reply@example.test",
         }
     )
     code = (

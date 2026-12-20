@@ -222,6 +222,26 @@ CLAMAV_TIMEOUT = float(env("CLAMAV_TIMEOUT", "10"))
 
 # Public origin of the single-page app, used to build verification links.
 FRONTEND_BASE_URL = env("FRONTEND_BASE_URL", "http://localhost:5173")
+
+# Transactional email (verification links, emergency notices, recovery).
+# Development prints messages to the console while EMAIL_HOST is empty.
+# Setting EMAIL_HOST switches to SMTP (Brevo, Postmark, SES, etc.);
+# EMAIL_BACKEND can still force another transport explicitly.
+EMAIL_HOST = env("EMAIL_HOST", "")
+EMAIL_PORT = int(env("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)
+EMAIL_TIMEOUT = int(env("EMAIL_TIMEOUT", "10"))
+_default_email_backend = (
+    "django.core.mail.backends.smtp.EmailBackend"
+    if EMAIL_HOST
+    else "django.core.mail.backends.console.EmailBackend"
+)
+EMAIL_BACKEND = env("EMAIL_BACKEND", _default_email_backend)
+if EMAIL_USE_TLS and EMAIL_USE_SSL:
+    raise ImproperlyConfigured("EMAIL_USE_TLS and EMAIL_USE_SSL are mutually exclusive.")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "no-reply@localhost")
 
 STATIC_URL = "static/"

@@ -21,5 +21,5 @@ if not os.environ.get("DATABASE_URL"):
         }
     }
 
-# Console email backend placeholder: no real email is sent in development.
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+# Email transport is selected in base.py: console while EMAIL_HOST is empty,
+# SMTP as soon as EMAIL_HOST is configured in the environment.
