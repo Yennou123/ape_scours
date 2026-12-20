@@ -10,6 +10,10 @@ from apps.patients.api import (
     PatientEntryListCreateView,
     PatientExportPdfView,
     PatientExportView,
+    PatientPhoneNotificationsView,
+    PatientPhoneRequestCodeView,
+    PatientPhoneVerifyView,
+    PatientPhoneView,
     PatientSecretCodeVerifyView,
     PatientSecretCodeView,
 )
@@ -35,6 +39,22 @@ urlpatterns = [
         "patient/secret-code/verify/",
         PatientSecretCodeVerifyView.as_view(),
         name="patient-secret-code-verify",
+    ),
+    path("patient/phone/", PatientPhoneView.as_view(), name="patient-phone"),
+    path(
+        "patient/phone/request-code/",
+        PatientPhoneRequestCodeView.as_view(),
+        name="patient-phone-request-code",
+    ),
+    path(
+        "patient/phone/verify/",
+        PatientPhoneVerifyView.as_view(),
+        name="patient-phone-verify",
+    ),
+    path(
+        "patient/phone/notifications/",
+        PatientPhoneNotificationsView.as_view(),
+        name="patient-phone-notifications",
     ),
     path("patient/export/", PatientExportView.as_view(), name="patient-export"),
     path(

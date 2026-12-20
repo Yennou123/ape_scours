@@ -24,10 +24,21 @@ from apps.audit.api import record_access
 from apps.patients.export import export_patient_data
 from apps.patients.models import MedicalEntry
 from apps.patients.pdf import build_patient_pdf
+from apps.patients.phone import (
+    PhoneVerificationError,
+    PhoneVerificationUnavailable,
+    phone_status,
+    request_verification_code,
+    set_sms_notifications,
+    verify_phone,
+)
 from apps.patients.serializers import (
     EmergencyCardSerializer,
     MedicalEntryReadSerializer,
     MedicalEntryWriteSerializer,
+    PhoneNotificationsSerializer,
+    PhoneRequestSerializer,
+    PhoneVerifySerializer,
     SecretCodeSetSerializer,
     SecretCodeVerifySerializer,
 )
@@ -159,6 +170,77 @@ class PatientEmergencyCardView(APIView):
         profile = get_or_create_profile(request.user)
         card = regenerate_card(profile)
         return Response(EmergencyCardSerializer(card).data)
+
+
+class PatientPhoneView(APIView):
+    """Read the patient's masked phone and SMS notification state."""
+
+    permission_classes = [IsPatient]
+
+    def get(self, request: Request) -> Response:
+        """Return only masked, non-sensitive status values."""
+        profile = get_or_create_profile(request.user)
+        return Response(phone_status(profile))
+
+
+class PatientPhoneRequestCodeView(APIView):
+    """Send a one-time SMS code to verify a new phone number."""
+
+    permission_classes = [IsPatient]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "phone_otp_request"
+
+    def post(self, request: Request) -> Response:
+        """Rate-limit, then send the code through the configured SMS provider."""
+        serializer = PhoneRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        profile = get_or_create_profile(request.user)
+        try:
+            request_verification_code(profile, serializer.validated_data["phone"])
+        except PhoneVerificationUnavailable:
+            return Response(
+                {"detail": _("SMS delivery is currently unavailable.")},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except PhoneVerificationError as exc:
+            raise DRFValidationError({"detail": _("The phone number is invalid.")}) from exc
+        return Response({"sent": True}, status=status.HTTP_202_ACCEPTED)
+
+
+class PatientPhoneVerifyView(APIView):
+    """Verify the phone number with the received one-time code."""
+
+    permission_classes = [IsPatient]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "phone_otp_verify"
+
+    def post(self, request: Request) -> Response:
+        """Check the code; five failures invalidate the challenge."""
+        serializer = PhoneVerifySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        profile = get_or_create_profile(request.user)
+        try:
+            verify_phone(profile, serializer.validated_data["code"])
+        except PhoneVerificationError as exc:
+            raise DRFValidationError({"detail": _("The code is invalid or expired.")}) from exc
+        return Response({"verified": True, **phone_status(profile)})
+
+
+class PatientPhoneNotificationsView(APIView):
+    """Turn SMS notifications on or off for the verified phone number."""
+
+    permission_classes = [IsPatient]
+
+    def post(self, request: Request) -> Response:
+        """Require a verified number before SMS notifications can be enabled."""
+        serializer = PhoneNotificationsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        profile = get_or_create_profile(request.user)
+        try:
+            set_sms_notifications(profile, serializer.validated_data["enabled"])
+        except PhoneVerificationError as exc:
+            raise DRFValidationError({"detail": _("Verify a phone number first.")}) from exc
+        return Response(phone_status(profile))
 
 
 class PatientExportView(APIView):

@@ -48,6 +48,22 @@ class PatientProfile(models.Model):
         blank=True,
         editable=False,
     )
+    encrypted_phone = models.TextField(
+        _("encrypted phone"),
+        blank=True,
+        default="",
+        editable=False,
+    )
+    phone_verified_at = models.DateTimeField(
+        _("phone verified at"),
+        null=True,
+        blank=True,
+        editable=False,
+    )
+    sms_notifications_enabled = models.BooleanField(
+        _("SMS notifications enabled"),
+        default=False,
+    )
     created_at = models.DateTimeField(_("created at"), auto_now_add=True)
     updated_at = models.DateTimeField(_("updated at"), auto_now=True)
 
@@ -62,6 +78,44 @@ class PatientProfile(models.Model):
     def get_data_key(self) -> bytes:
         """Return the decrypted per-patient data key."""
         return crypto.unwrap_data_key(self.wrapped_data_key)
+
+
+class PhoneVerificationChallenge(models.Model):
+    """Short-lived SMS one-time code challenge for one patient phone number.
+
+    Both the candidate number and the code are stored protected: the phone
+    is encrypted with the patient's data key and the code is hashed with
+    Argon2. A challenge is consumed after success, too many failures,
+    expiration or replacement by a newer request.
+    """
+
+    uid = models.UUIDField(_("uid"), default=uuid.uuid4, unique=True, editable=False)
+    patient = models.ForeignKey(
+        PatientProfile,
+        on_delete=models.CASCADE,
+        related_name="phone_challenges",
+        verbose_name=_("patient"),
+    )
+    encrypted_phone = models.TextField(_("encrypted phone"))
+    code_hash = models.CharField(_("code hash"), max_length=255)
+    attempts = models.PositiveSmallIntegerField(_("attempts"), default=0)
+    expires_at = models.DateTimeField(_("expires at"))
+    consumed_at = models.DateTimeField(_("consumed at"), null=True, blank=True)
+    created_at = models.DateTimeField(_("created at"), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _("phone verification challenge")
+        verbose_name_plural = _("phone verification challenges")
+        indexes = [
+            models.Index(
+                fields=["patient", "created_at"],
+                name="patients_phone_challenge_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        """Return a neutral identification, never the phone or the code."""
+        return f"phone challenge #{self.pk} of patient #{self.patient_id}"
 
 
 class MedicalEntry(models.Model):

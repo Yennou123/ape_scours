@@ -192,6 +192,9 @@ REST_FRAMEWORK = {
         "deletion_request": "5/hour",
         # Patient record export.
         "patient_export": "10/hour",
+        # Patient phone verification by SMS one-time code.
+        "phone_otp_request": "5/hour",
+        "phone_otp_verify": "5/min",
     },
 }
 

@@ -11,6 +11,7 @@ from typing import Any
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
+from apps.notifications.sms import SmsInvalidNumber, normalize_phone
 from apps.patients.models import MedicalEntry
 from apps.patients.services import read_entry
 
@@ -72,3 +73,34 @@ class SecretCodeVerifySerializer(serializers.Serializer):
     """Validate a secret code submission."""
 
     code = serializers.CharField(write_only=True, trim_whitespace=True)
+
+
+class PhoneRequestSerializer(serializers.Serializer):
+    """Validate a phone number before sending a one-time code."""
+
+    phone = serializers.CharField(max_length=32, write_only=True, trim_whitespace=True)
+
+    def validate_phone(self, value: str) -> str:
+        """Normalise the number to E.164 or refuse it generically."""
+        try:
+            return normalize_phone(value)
+        except SmsInvalidNumber as exc:
+            raise serializers.ValidationError(_("The phone number is invalid.")) from exc
+
+
+class PhoneVerifySerializer(serializers.Serializer):
+    """Validate a submitted six-digit SMS code."""
+
+    code = serializers.RegexField(
+        r"^\d{6}$",
+        max_length=6,
+        write_only=True,
+        trim_whitespace=True,
+        error_messages={"invalid": _("The code is invalid or expired.")},
+    )
+
+
+class PhoneNotificationsSerializer(serializers.Serializer):
+    """Validate the SMS notifications opt-in switch."""
+
+    enabled = serializers.BooleanField()
