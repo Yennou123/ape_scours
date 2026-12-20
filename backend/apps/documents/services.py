@@ -12,6 +12,7 @@ import re
 import uuid
 from typing import TYPE_CHECKING
 
+from apps.documents import antivirus
 from apps.patients import crypto
 
 if TYPE_CHECKING:
@@ -44,6 +45,14 @@ class DocumentTooLarge(DocumentError):
 
 class DocumentTypeError(DocumentError):
     """The real content type is not allowed."""
+
+
+class DocumentInfected(DocumentError):
+    """The antivirus scanner rejected the uploaded bytes."""
+
+
+class DocumentScanUnavailable(DocumentError):
+    """A configured antivirus scanner could not answer."""
 
 
 def build_content_aad(profile: PatientProfile, uid: uuid.UUID) -> bytes:
@@ -102,6 +111,13 @@ def store_document(profile: PatientProfile, uploaded_file) -> Document:
     mime = detect_mime(data[:16])
     if mime is None:
         raise DocumentTypeError("Unsupported document type.")
+
+    try:
+        antivirus.scan(data)
+    except antivirus.VirusDetected as exc:
+        raise DocumentInfected("The document was rejected.") from exc
+    except antivirus.AntivirusUnavailable as exc:
+        raise DocumentScanUnavailable("Document scanning is unavailable.") from exc
 
     name = sanitize_name(getattr(uploaded_file, "name", ""), mime)
     document = Document(patient=profile, size=len(data))

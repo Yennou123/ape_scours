@@ -12,6 +12,7 @@ from django.urls import reverse
 from apps.accounts.models import User
 from apps.audit.api import AuditUnavailable
 from apps.audit.models import AuditLog
+from apps.documents import antivirus
 from apps.documents.models import Document
 from apps.documents.services import (
     read_content,
@@ -33,6 +34,7 @@ PNG = b"\x89PNG\r\n\x1a\nfictitious image"
 def configured_master_key(settings) -> None:
     """Use a deterministic master key in every test."""
     settings.MASTER_KEY = base64.b64encode(b"m" * crypto.KEY_SIZE).decode("ascii")
+    settings.CLAMAV_HOST = ""
 
 
 @pytest.fixture(autouse=True)
@@ -308,3 +310,33 @@ def test_listing_is_not_throttled(auth_client) -> None:
         assert auth_client.get(reverse("patient-documents")).status_code == 200
 
     assert upload(auth_client).status_code == 201
+
+
+def test_infected_document_is_refused_before_storage(auth_client, monkeypatch) -> None:
+    """A malicious document is rejected and never encrypted or stored."""
+
+    def reject(_data: bytes) -> None:
+        raise antivirus.VirusDetected("fictitious")
+
+    monkeypatch.setattr("apps.documents.services.antivirus.scan", reject)
+
+    response = upload(auth_client)
+
+    assert response.status_code == 400
+    assert "file" in response.json()
+    assert not Document.objects.exists()
+
+
+def test_antivirus_outage_fails_closed(auth_client, monkeypatch) -> None:
+    """A configured scanner outage returns 503 instead of storing the upload."""
+
+    def unavailable(_data: bytes) -> None:
+        raise antivirus.AntivirusUnavailable("fictitious outage")
+
+    monkeypatch.setattr("apps.documents.services.antivirus.scan", unavailable)
+
+    response = upload(auth_client)
+
+    assert response.status_code == 503
+    assert "detail" in response.json()
+    assert not Document.objects.exists()

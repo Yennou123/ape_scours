@@ -15,6 +15,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from rest_framework import status
+from rest_framework.exceptions import APIException
 from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -32,6 +33,7 @@ from apps.documents.serializers import (
 )
 from apps.documents.services import (
     DocumentError,
+    DocumentScanUnavailable,
     read_content,
     read_metadata,
     store_document,
@@ -48,6 +50,14 @@ ACTION_DELETE = "patient.document.delete"
 ACTION_DOCTOR_LIST = "doctor.document.list"
 ACTION_DOCTOR_DOWNLOAD = "doctor.document.download"
 ACTION_DOCTOR_DENIED = "doctor.access.denied"
+
+
+class DocumentScanUnavailableResponse(APIException):
+    """Return a generic 503 when a configured scanner cannot answer."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_detail = _("Document scanning is temporarily unavailable.")
+    default_code = "document_scan_unavailable"
 
 
 def _active_share_for(doctor, patient_id: int) -> ShareGrant | None:
@@ -91,6 +101,8 @@ class PatientDocumentListCreateView(APIView):
         profile = get_or_create_profile(request.user)
         try:
             document = store_document(profile, serializer.validated_data["file"])
+        except DocumentScanUnavailable as exc:
+            raise DocumentScanUnavailableResponse() from exc
         except DocumentError as exc:
             raise DRFValidationError(
                 {"file": _("Unsupported, empty or too large document.")}

@@ -18,5 +18,19 @@ services:
       timeout: 5s
       retries: 5
 
+  # Optional document antivirus. Start it with:
+  #   docker compose --profile antivirus up -d clamav
+  # Then set CLAMAV_HOST=127.0.0.1 in .env (the API runs on the host).
+  clamav:
+    image: clamav/clamav:stable
+    container_name: ape-scours-clamav
+    restart: unless-stopped
+    profiles: ["antivirus"]
+    ports:
+      - "127.0.0.1:3310:3310"
+    volumes:
+      - clamav-db:/var/lib/clamav
+
 volumes:
   postgres-data:
+  clamav-db:

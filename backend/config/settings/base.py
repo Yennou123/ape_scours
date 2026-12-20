@@ -213,6 +213,13 @@ WEBAUTHN_RP_ID = env("WEBAUTHN_RP_ID", "localhost")
 WEBAUTHN_RP_NAME = env("WEBAUTHN_RP_NAME", "APE-scours")
 WEBAUTHN_ORIGIN = env("WEBAUTHN_ORIGIN", "http://localhost:5173")
 
+# Optional ClamAV daemon used to scan document uploads before encryption.
+# An empty host disables scanning in development; a configured but unreachable
+# daemon makes uploads fail closed.
+CLAMAV_HOST = env("CLAMAV_HOST", "")
+CLAMAV_PORT = int(env("CLAMAV_PORT", "3310"))
+CLAMAV_TIMEOUT = float(env("CLAMAV_TIMEOUT", "10"))
+
 # Public origin of the single-page app, used to build verification links.
 FRONTEND_BASE_URL = env("FRONTEND_BASE_URL", "http://localhost:5173")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "no-reply@localhost")
