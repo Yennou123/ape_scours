@@ -282,6 +282,16 @@ def finish_authentication(request: Any, credential: dict[str, Any]) -> User:
         )
         raise LoginError("Authentication failed.")
 
+    if not record.user.is_active:
+        # Deactivation must win over every credential, including a valid passkey.
+        record_event(
+            record.user,
+            "auth.login_failed",
+            target_type="auth",
+            metadata={"reason": "inactive"},
+        )
+        raise LoginError("Authentication failed.")
+
     with transaction.atomic():
         record.sign_count = verified.new_sign_count
         record.last_used_at = timezone.now()

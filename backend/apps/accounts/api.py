@@ -306,6 +306,8 @@ class PasskeyLoginOptionsView(APIView):
     """Return WebAuthn request options; login can stay usernameless."""
 
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "passkey_options"
 
     def post(self, request: Request) -> Response:
         """Optionally narrow the allowed keys to one account."""

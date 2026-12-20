@@ -177,6 +177,7 @@ REST_FRAMEWORK = {
         "login": "5/min",
         # Passkey assertions: same idea, slightly higher for retries.
         "passkey": "10/min",
+        "passkey_options": "20/min",
         # Patient self-registration and email verification.
         "register": "5/hour",
         "verify_email": "10/min",

@@ -11,7 +11,7 @@ from django.test import Client
 from django.urls import reverse
 
 from apps.accounts import passkeys
-from apps.accounts.models import User, WebAuthnCredential
+from apps.accounts.models import DeviceSession, User, WebAuthnCredential
 from apps.accounts.services import PATIENT_SESSION_TIMEOUT
 from apps.audit.models import AuditLog
 
@@ -413,6 +413,39 @@ def test_passkey_login_is_throttled(client) -> None:
     ]
 
     assert statuses[10] == 429
+
+
+def test_passkey_login_options_are_throttled(client) -> None:
+    """Login options cannot be used to open unlimited challenges."""
+    statuses = [client.post(reverse("passkey-login-options")).status_code for _ in range(21)]
+
+    assert statuses[:20] == [200] * 20
+    assert statuses[20] == 429
+
+
+def test_inactive_user_cannot_login_with_a_passkey(client, user: User, monkeypatch) -> None:
+    """Deactivation wins over a previously registered passkey."""
+    create_credential(user)
+    user.is_active = False
+    user.save(update_fields=["is_active"])
+    monkeypatch.setattr(
+        passkeys,
+        "verify_authentication_response",
+        lambda **kwargs: fake_authentication(new_sign_count=1),
+    )
+    client.post(reverse("passkey-login-options"))
+
+    response = client.post(
+        reverse("passkey-login"),
+        {"credential": {"id": encode(CREDENTIAL_ID)}},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 401
+    assert "_auth_user_id" not in client.session
+    assert not DeviceSession.objects.filter(user=user).exists()
+    failure = AuditLog.objects.filter(action="auth.login_failed").latest("id")
+    assert failure.metadata == {"reason": "inactive"}
 
 
 def test_anonymous_cannot_manage_passkeys(client) -> None:

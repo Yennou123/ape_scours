@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import pytest
 from django.core.cache import cache
+from django.test import Client
 from django.urls import reverse
 
-from apps.accounts.models import User
+from apps.accounts.models import DeviceSession, User
 from apps.audit.models import AuditLog
 from apps.hospitals.models import (
     ActivationCode,
@@ -215,6 +216,32 @@ def test_admin_deactivates_a_doctor(admin_client, hospital: Hospital) -> None:
     doctor.user.refresh_from_db()
     assert doctor.user.is_active is False
     assert AuditLog.objects.filter(action="doctor.deactivated").exists()
+
+
+def test_deactivation_cuts_existing_doctor_sessions(admin_client, hospital: Hospital) -> None:
+    """A deactivated doctor loses access and its device rows are revoked."""
+    doctor = DoctorProfile.objects.create(
+        user=User.objects.create_user(
+            username="fictitious-connected-doctor",
+            password=PASSWORD,
+            role=User.Role.DOCTOR,
+        ),
+        hospital=hospital,
+    )
+    doctor_client = Client()
+    logged_in = doctor_client.post(
+        reverse("login"),
+        {"username": doctor.user.get_username(), "password": PASSWORD},
+        content_type="application/json",
+    )
+    assert logged_in.status_code == 200
+    assert doctor_client.get(reverse("me")).status_code == 200
+
+    response = admin_client.post(reverse("hospital-doctor-deactivate", kwargs={"pk": doctor.pk}))
+
+    assert response.status_code == 204
+    assert not DeviceSession.objects.filter(user=doctor.user, revoked_at__isnull=True).exists()
+    assert doctor_client.get(reverse("me")).status_code in {401, 403}
 
 
 def test_admin_without_profile_is_refused(client) -> None:

@@ -15,7 +15,7 @@ from django.db import connection, transaction
 from django.db.models import Count
 from django.utils import timezone
 
-from apps.accounts.models import User
+from apps.accounts.models import DeviceSession, User
 from apps.audit.services import record_event
 from apps.hospitals.models import (
     ACTIVATION_CODE_TTL,
@@ -235,6 +235,11 @@ def deactivate_doctor(actor: User, profile: DoctorProfile) -> None:
     user.is_active = False
     user.set_unusable_password()
     user.save(update_fields=["is_active", "password"])
+
+    DeviceSession.objects.filter(
+        user=user,
+        revoked_at__isnull=True,
+    ).update(revoked_at=timezone.now())
 
     record_event(actor, "doctor.deactivated", target_type="doctor", target_id=profile.pk)
 
