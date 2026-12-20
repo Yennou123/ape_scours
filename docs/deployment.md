@@ -22,6 +22,11 @@ Seul Caddy est publié. PostgreSQL, ClamAV et Django ne sont jamais joignables
 depuis Internet. Les volumes nommés conservent les données (`postgres-data`,
 `clamav-db`, `static-data`, `caddy-data`, `caddy-config`, `backup-data`).
 
+Caddy applique une Content-Security-Policy aux réponses statiques de la PWA
+(`default-src 'self'`, scripts et service worker de même origine, styles inline
+autorisés pour les attributs `style` de React, `frame-ancestors 'none'`). Les
+routes `/api/*` et `/admin/*` conservent la CSP plus stricte émise par Django.
+
 ## 2. Services à acheter ou activer
 
 À souscrire avant la mise en ligne ; les valeurs vont ensuite dans `.env`.
@@ -110,8 +115,10 @@ docker compose -f docker-compose.prod.yml logs -f frontend
 À exécuter systématiquement, avec des données fictives uniquement :
 
 1. `https://<domaine>/` répond en HTTPS valide et redirige le HTTP vers HTTPS.
-2. `https://<domaine>/api/health/` répond `200` ; les en-têtes HSTS, CSP,
-   `X-Content-Type-Options` et `X-Frame-Options` sont présents.
+2. `https://<domaine>/api/health/` répond `200` ; les en-têtes HSTS, CSP
+   (`default-src 'none'`), `X-Content-Type-Options` et `X-Frame-Options` sont
+   présents. La page `/` porte la CSP de la PWA et aucune violation CSP
+   n’apparaît dans la console du navigateur.
 3. Créer un compte patient fictif, enregistrer une passkey avec le capteur d’un
    appareil réel, se reconnecter par passkey.
 4. Recevoir réellement l’email de vérification (vérifier aussi la délivrabilité
@@ -177,8 +184,6 @@ Sauvegarder avant toute mise à jour structurante.
   d’urgence, puis brancher l’outbox SMS.
 - Réaliser et chronométrer un exercice de restauration complet.
 - Vérifier une passkey sur Android et iPhone physiques.
-- Définir une politique CSP pour les ressources statiques servies par Caddy
-  (le backend applique déjà une CSP sur `/api/*` et `/admin/*`).
 - Prévoir le durcissement de l’accès à `/admin/*` (liste d’autorisation ou
   restriction réseau) selon le besoin.
 - Faire réaliser l’audit de sécurité externe et la revue juridique.
