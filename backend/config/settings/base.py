@@ -104,6 +104,7 @@ INSTALLED_APPS = [
     "apps.access",
     "apps.notifications",
     "apps.audit",
+    "apps.backups",
     "apps.documents",
 ]
 
@@ -254,6 +255,19 @@ SMS_API_KEY = env("SMS_API_KEY", "")
 SMS_API_SECRET = env("SMS_API_SECRET", "")
 SMS_SENDER = env("SMS_SENDER", "")
 SMS_TIMEOUT = float(env("SMS_TIMEOUT", "10"))
+
+# Encrypted PostgreSQL backups (AES-256-GCM with a dedicated backup key).
+# BACKUP_ENCRYPTION_KEY is required to run ``manage.py backup_database``.
+# Offsite upload to an S3-compatible bucket is enabled when the bucket is set.
+BACKUP_DIR = Path(env("BACKUP_DIR", str(BASE_DIR / "backups")))
+BACKUP_ENCRYPTION_KEY = env("BACKUP_ENCRYPTION_KEY", "")
+BACKUP_RETENTION_DAYS = int(env("BACKUP_RETENTION_DAYS", "7"))
+BACKUP_S3_ENDPOINT_URL = env("BACKUP_S3_ENDPOINT_URL", "")
+BACKUP_S3_BUCKET = env("BACKUP_S3_BUCKET", "")
+BACKUP_S3_PREFIX = env("BACKUP_S3_PREFIX", "ape-scours/backups")
+BACKUP_S3_REGION = env("BACKUP_S3_REGION", "us-east-1")
+BACKUP_S3_ACCESS_KEY = env("BACKUP_S3_ACCESS_KEY", "")
+BACKUP_S3_SECRET_KEY = env("BACKUP_S3_SECRET_KEY", "")
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"

@@ -11,6 +11,7 @@ webauthn>=2.7,<3
 reportlab>=4.2,<5
 python-dotenv>=1.1,<2
 gunicorn>=23,<25
+boto3>=1.35,<2
 
 # Quality and test tooling
 pytest>=9.0.3,<10

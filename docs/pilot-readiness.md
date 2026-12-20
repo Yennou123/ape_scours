@@ -92,6 +92,38 @@ sont des entrées médicales chiffrées au format libre). Il reste donc à déci
 et implémenter la collecte/vérification du numéro patient et/ou des contacts
 d’urgence, puis à brancher l’outbox SMS dessus. Aucun schéma n’a été inventé.
 
+## 1 ter. Sauvegardes chiffrées et restauration
+
+**Statut : commandes et service Docker prêts, restauration réelle non encore
+exécutée sur une base PostgreSQL de production.**
+
+- `manage.py backup_database` lance `pg_dump --format=custom`, chiffre le dump
+  en AES-256-GCM avec `BACKUP_ENCRYPTION_KEY` (clé 32 octets en base64,
+  distincte de `MASTER_KEY`) et n’écrit sur disque que le chiffré
+  (`ape-backup-<horodatage>.dump.enc`, permissions 0600). Les journaux et la
+  sortie ne contiennent ni dump, ni mot de passe, ni clé.
+- L’envoi hors site est optionnel : dès que `BACKUP_S3_BUCKET` est défini, le
+  chiffré est téléversé vers un stockage S3-compatible (boto3). Un échec
+  d’envoi échoue la commande mais conserve la copie locale chiffrée.
+- `BACKUP_RETENTION_DAYS` purge les fichiers locaux plus anciens ; seuls les
+  noms correspondant au format attendu sont supprimés.
+- `manage.py restore_database <fichier> --confirm` déchiffre en mémoire et
+  alimente `pg_restore` ; sans `--confirm`, la commande refuse de s’exécuter.
+- Le service Compose `backup` exécute une sauvegarde par jour dans le volume
+  `backup-data`. L’image backend embarque `postgresql-client`.
+- Tests : `backend/apps/backups/tests/test_backups.py` (chiffrement,
+  altération, clé absente, envoi S3 simulé, purge, refus sans confirmation).
+
+### Prérequis avant pilote
+
+- Générer `BACKUP_ENCRYPTION_KEY`, la conserver hors du serveur (coffre ou
+  escrow séparé) : sans elle, aucune restauration n’est possible.
+- Créer le bucket S3-compatible et ses identifiants, puis vérifier un envoi
+  réel.
+- Exécuter une restauration réelle sur une base de test et mesurer le délai de
+  rétablissement (objectif : moins de 4 h, perte maximale 24 h).
+- Planifier une copie hors site indépendante du fournisseur d’hébergement.
+
 ## 2. Passkey sur appareil physique
 
 **Statut : non réalisable dans l’environnement de développement actuel.**
@@ -125,7 +157,9 @@ Le fichier `.github/workflows/ci.yml` lance :
 - frontend : `npm ci`, lint, tests, build PWA, `npm audit --omit=dev`.
 
 Le workflow doit être observé lors du premier push ou de la première pull
-request. Aucun push n’a été effectué depuis la machine de développement.
+request. Un push initial vers `origin/main` a été effectué ; l’onglet Actions du
+dépôt GitHub reste à vérifier manuellement (dépôt privé, statut non consultable
+depuis la machine de développement).
 
 ## 4. Compte fictif de la base de développement
 

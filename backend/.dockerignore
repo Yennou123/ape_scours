@@ -9,5 +9,6 @@ __pycache__
 dev.sqlite3
 *.sqlite3
 staticfiles
+backups
 .env
 .env.*

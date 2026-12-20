@@ -18,6 +18,7 @@ x-backend-common: &backend-common
     DATABASE_URL: postgresql://${POSTGRES_USER:-ape_scours}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@db:5432/${POSTGRES_DB:-ape_scours}
     CLAMAV_HOST: clamav
     CLAMAV_PORT: "3310"
+    BACKUP_DIR: /app/backups
   depends_on:
     db:
       condition: service_healthy
@@ -71,6 +72,18 @@ services:
         condition: service_healthy
     volumes: []
 
+  backup:
+    <<: *backend-common
+    container_name: ape-scours-backup
+    command: sh -c "while true; do python manage.py backup_database; sleep 86400; done"
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    volumes:
+      - backup-data:/app/backups
+
   frontend:
     build:
       context: ./frontend
@@ -97,3 +110,4 @@ volumes:
   static-data:
   caddy-data:
   caddy-config:
+  backup-data:
