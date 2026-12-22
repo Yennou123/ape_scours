@@ -143,11 +143,14 @@ d’urgence implémentées et testées ; envoi désactivé par défaut tant que
   suppression, les SMS d’accès d’urgence et les alertes aux contacts
   d’urgence sont rendus dans la langue du destinataire (celle du patient pour
   un contact), avec repli en français.
+- Les messages d’erreur de l’API suivent la même langue : celle du compte pour
+  une requête authentifiée, sinon l’en-tête `Accept-Language` envoyé par le
+  frontend (`fr` ou `ar`, avec repli en français). Les messages intégrés de
+  Django et DRF utilisent leurs catalogues français et arabes.
 - Les catalogues sont dans `backend/locale/fr` et `backend/locale/ar`
   (`.po` et `.mo` commités). `backend/scripts/compile_messages.py` les compile
   sans dépendre de GNU gettext ; l’image Docker et la CI l’exécutent.
-- Textes encore non traduits côté backend : messages d’erreur de l’API et
-  libellés de l’export PDF (hors périmètre des notifications).
+- Libellés encore non traduits côté backend : l’export PDF.
 
 ## 1 ter. Sauvegardes chiffrées et restauration
 

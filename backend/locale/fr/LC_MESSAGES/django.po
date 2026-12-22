@@ -143,3 +143,132 @@ msgstr "Urgence vitale"
 
 msgid "Other"
 msgstr "Autre"
+
+msgid "A credential object is required."
+msgstr "Un objet d'identification est requis."
+
+msgid "A second factor is required."
+msgstr "Un second facteur est requis."
+
+msgid "An emergency access is already open."
+msgstr "Un accès d'urgence est déjà ouvert."
+
+msgid "Document not found."
+msgstr "Document introuvable."
+
+msgid "Document scanning is temporarily unavailable."
+msgstr "L'analyse des documents est temporairement indisponible."
+
+msgid "If the address can be registered, a verification email has been sent."
+msgstr "Si l'adresse peut être enregistrée, un email de vérification a été envoyé."
+
+msgid "If the address has an account, a recovery request has been recorded."
+msgstr "Si l'adresse correspond à un compte, une demande de récupération a été enregistrée."
+
+msgid "If the address is pending, a verification email has been sent."
+msgstr "Si l'adresse est en attente, un email de vérification a été envoyé."
+
+msgid "Invalid credentials."
+msgstr "Identifiants invalides."
+
+msgid "Invalid or expired activation code."
+msgstr "Code d'activation invalide ou expiré."
+
+msgid "Invalid or expired share code."
+msgstr "Code de partage invalide ou expiré."
+
+msgid "Invalid or expired verification link."
+msgstr "Lien de vérification invalide ou expiré."
+
+msgid "Invalid or unavailable recovery link."
+msgstr "Lien de récupération invalide ou indisponible."
+
+msgid "Invalid reason."
+msgstr "Motif invalide."
+
+msgid "Invalid recovery code."
+msgstr "Code de récupération invalide."
+
+msgid "Invalid second factor."
+msgstr "Second facteur invalide."
+
+msgid "Invalid secret code."
+msgstr "Code secret invalide."
+
+msgid "No active authorisation for this patient."
+msgstr "Aucune autorisation active pour ce patient."
+
+msgid "No active hospital is attached to this account."
+msgstr "Aucun hôpital actif n'est rattaché à ce compte."
+
+msgid "No active write authorisation for this patient."
+msgstr "Aucune autorisation d'écriture active pour ce patient."
+
+msgid "No hospital is attached to this account."
+msgstr "Aucun hôpital n'est rattaché à ce compte."
+
+msgid "No pending passkey authentication."
+msgstr "Aucune authentification par clé d'accès en attente."
+
+msgid "No pending passkey registration."
+msgstr "Aucun enregistrement de clé d'accès en attente."
+
+msgid "No secret code is set."
+msgstr "Aucun code secret n'est défini."
+
+msgid "Passkey registration failed."
+msgstr "L'enregistrement de la clé d'accès a échoué."
+
+msgid "SMS delivery is currently unavailable."
+msgstr "L'envoi de SMS est actuellement indisponible."
+
+msgid "The access cannot be recorded, the request is refused."
+msgstr "L'accès ne peut pas être journalisé, la demande est refusée."
+
+msgid "The code is invalid or expired."
+msgstr "Le code est invalide ou expiré."
+
+msgid "The current secret code is incorrect."
+msgstr "Le code secret actuel est incorrect."
+
+msgid "The emergency contact is invalid."
+msgstr "Le contact d'urgence est invalide."
+
+msgid "The hospital is not active."
+msgstr "L'hôpital n'est pas actif."
+
+msgid "The payload must be a JSON object."
+msgstr "La charge utile doit être un objet JSON."
+
+msgid "The phone number is invalid."
+msgstr "Le numéro de téléphone est invalide."
+
+msgid "The secret code is invalid."
+msgstr "Le code secret est invalide."
+
+msgid "The secret code is temporarily locked."
+msgstr "Le code secret est temporairement verrouillé."
+
+msgid "Unknown deletion request."
+msgstr "Demande de suppression inconnue."
+
+msgid "Unknown emergency card."
+msgstr "Carte d'urgence inconnue."
+
+msgid "Unknown passkey."
+msgstr "Clé d'accès inconnue."
+
+msgid "Unknown recovery request."
+msgstr "Demande de récupération inconnue."
+
+msgid "Unknown role."
+msgstr "Rôle inconnu."
+
+msgid "Unknown session."
+msgstr "Session inconnue."
+
+msgid "Unsupported, empty or too large document."
+msgstr "Document non pris en charge, vide ou trop volumineux."
+
+msgid "Verify a phone number first."
+msgstr "Vérifiez d'abord un numéro de téléphone."

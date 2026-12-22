@@ -10,7 +10,11 @@ from django.urls import reverse
 from django.utils import timezone, translation
 from django.utils.translation import gettext
 
-from apps.accounts.language import DEFAULT_LANGUAGE, language_for
+from apps.accounts.language import (
+    DEFAULT_LANGUAGE,
+    language_for,
+    language_from_header,
+)
 from apps.accounts.models import User
 from apps.accounts.recovery import request_recovery
 from apps.accounts.registration import register_patient, send_verification_email
@@ -139,6 +143,98 @@ def test_unknown_stored_language_falls_back_to_french() -> None:
     assert language_for(SimpleNamespace(language="de")) == "fr"
     assert language_for(SimpleNamespace()) == "fr"
     assert language_for(SimpleNamespace(language="ar")) == "ar"
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        (None, "fr"),
+        ("", "fr"),
+        ("ar", "ar"),
+        ("ar-MA,fr;q=0.8", "ar"),
+        ("fr;q=0.5,ar;q=0.9", "ar"),
+        ("ar;q=0", "fr"),
+        ("de-DE,en;q=0.8", "fr"),
+        ("*", "fr"),
+    ],
+)
+def test_language_from_header(header: str | None, expected: str) -> None:
+    """Accept-Language selects a supported language with French as fallback."""
+    assert language_from_header(header) == expected
+
+
+def test_anonymous_api_errors_follow_accept_language(client) -> None:
+    """A visitor browsing in Arabic receives Arabic API errors."""
+    response = client.post(
+        reverse("login"),
+        {"username": "fictitious-unknown-account", "password": "wrong-fictitious-password"},
+        content_type="application/json",
+        HTTP_ACCEPT_LANGUAGE="ar-MA,ar;q=0.9,fr;q=0.5",
+    )
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "بيانات الدخول غير صالحة."}
+
+
+def test_anonymous_api_errors_default_to_french(client) -> None:
+    """Without a usable header, API errors stay in French."""
+    response = client.post(
+        reverse("login"),
+        {"username": "fictitious-unknown-account", "password": "wrong-fictitious-password"},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Identifiants invalides."}
+
+
+def test_authenticated_api_errors_follow_the_account_language(client) -> None:
+    """The account language wins over the request header."""
+    patient = make_patient(language=User.Language.ARABIC)
+    client.force_login(patient)
+
+    response = client.post(
+        reverse("patient-secret-code"),
+        {"code": "abc"},
+        content_type="application/json",
+        HTTP_ACCEPT_LANGUAGE="fr",
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "الرمز السري غير صالح."}
+
+
+def test_french_account_keeps_french_errors_despite_arabic_header(client) -> None:
+    """An Arabic header never overrides a French account preference."""
+    patient = make_patient(language=User.Language.FRENCH)
+    client.force_login(patient)
+
+    response = client.post(
+        reverse("patient-secret-code"),
+        {"code": "abc"},
+        content_type="application/json",
+        HTTP_ACCEPT_LANGUAGE="ar",
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Le code secret est invalide."}
+
+
+def test_request_language_does_not_leak_between_requests(client) -> None:
+    """Signing out restores the anonymous language selection."""
+    patient = make_patient(language=User.Language.ARABIC)
+    client.force_login(patient)
+    assert client.get(reverse(ME_URL)).status_code == 200
+    client.logout()
+
+    response = client.post(
+        reverse("login"),
+        {"username": patient.get_username(), "password": "wrong-fictitious-password"},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Identifiants invalides."}
 
 
 def test_project_catalogs_are_loaded_in_french_and_arabic() -> None:

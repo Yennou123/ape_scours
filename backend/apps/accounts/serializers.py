@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from apps.accounts.models import User
@@ -140,7 +141,7 @@ class PasskeyCredentialSerializer(serializers.Serializer):
     def validate_credential(self, value):
         """Refuse anything that is not a JSON object."""
         if not isinstance(value, dict):
-            raise serializers.ValidationError("A credential object is required.")
+            raise serializers.ValidationError(_("A credential object is required."))
         return value
 
 
@@ -152,7 +153,7 @@ class PasskeyAssertionSerializer(serializers.Serializer):
     def validate_credential(self, value):
         """Refuse anything that is not a JSON object."""
         if not isinstance(value, dict):
-            raise serializers.ValidationError("A credential object is required.")
+            raise serializers.ValidationError(_("A credential object is required."))
         return value
 
 

@@ -9,8 +9,9 @@ from __future__ import annotations
 import time
 
 from django.contrib.auth import logout as auth_logout
-from django.utils import timezone
+from django.utils import timezone, translation
 
+from apps.accounts.language import language_for, language_from_header
 from apps.accounts.models import DeviceSession
 from apps.accounts.services import hash_session_key
 
@@ -61,3 +62,22 @@ class DeviceSessionMiddleware:
             expires_at=request.session.get_expiry_date(),
         )
         request.session[SEEN_SESSION_KEY] = now
+
+
+class AccountLanguageMiddleware:
+    """Activate the account language, or Accept-Language for anonymous calls."""
+
+    def __init__(self, get_response) -> None:
+        """Store the next middleware or view callable."""
+        self.get_response = get_response
+
+    def __call__(self, request):
+        """Render the whole request, errors included, in one language."""
+        user = getattr(request, "user", None)
+        if user is not None and user.is_authenticated:
+            language = language_for(user)
+        else:
+            language = language_from_header(request.headers.get("Accept-Language"))
+        request.LANGUAGE_CODE = language
+        with translation.override(language):
+            return self.get_response(request)

@@ -1,3 +1,9 @@
+import i18n from "../i18n";
+
+function languageHeader(): string {
+  return i18n.language === "ar" ? "ar" : "fr";
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly data: unknown;
@@ -70,7 +76,7 @@ export async function fetchCsrfToken(): Promise<string> {
   }
   const response = await fetch("/api/auth/csrf/", {
     credentials: "same-origin",
-    headers: { Accept: "application/json" },
+    headers: { Accept: "application/json", "Accept-Language": languageHeader() },
   });
   if (!response.ok) {
     throw new ApiError(response.status, null);
@@ -100,7 +106,10 @@ async function parseBody(response: Response): Promise<unknown> {
 
 export async function api<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const method = options.method ?? "GET";
-  const headers: Record<string, string> = { Accept: "application/json" };
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "Accept-Language": languageHeader(),
+  };
 
   let body: BodyInit | undefined;
   if (options.formData) {
@@ -158,7 +167,10 @@ export async function downloadFile(
   path: string,
   fallbackName: string,
 ): Promise<void> {
-  const response = await fetch(path, { credentials: "same-origin" });
+  const response = await fetch(path, {
+    credentials: "same-origin",
+    headers: { "Accept-Language": languageHeader() },
+  });
   if (!response.ok) {
     throw new ApiError(response.status, await parseBody(response));
   }

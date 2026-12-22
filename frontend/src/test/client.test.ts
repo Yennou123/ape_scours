@@ -6,6 +6,7 @@ import {
   clearCsrfToken,
   parseDownloadFilename,
 } from "../api/client";
+import i18n from "../i18n";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -15,9 +16,10 @@ function jsonResponse(status: number, body: unknown): Response {
 }
 
 describe("api client", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     clearCsrfToken();
     document.cookie = "csrftoken=fictitious-csrf-token; path=/";
+    await i18n.changeLanguage("fr");
   });
 
   afterEach(() => {
@@ -36,6 +38,17 @@ describe("api client", () => {
     expect(path).toBe("/api/auth/me/");
     expect((init.headers as Record<string, string>)["X-CSRFToken"]).toBeUndefined();
     expect(init.credentials).toBe("same-origin");
+  });
+
+  it("sends the active interface language in Accept-Language", async () => {
+    await i18n.changeLanguage("ar");
+    const fetchMock = vi.fn(async () => jsonResponse(200, { ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await api("/api/auth/me/");
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect((init.headers as Record<string, string>)["Accept-Language"]).toBe("ar");
   });
 
   it("fetches a CSRF token before an unsafe request and sends it", async () => {

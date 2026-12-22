@@ -91,7 +91,7 @@ def test_redeem_unknown_code_is_generic(doctor_client) -> None:
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "Invalid or expired share code."
+    assert response.json()["detail"] == "Code de partage invalide ou expiré."
 
 
 def test_share_reads_the_whole_file(doctor_client, doctor: DoctorProfile, patient) -> None:

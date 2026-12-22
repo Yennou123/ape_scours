@@ -161,7 +161,7 @@ def test_api_refuses_an_invalid_contact_without_detail(auth_client) -> None:
     )
 
     assert response.status_code == 400
-    assert response.json() == {"payload": ["The emergency contact is invalid."]}
+    assert response.json() == {"payload": ["Le contact d'urgence est invalide."]}
 
 
 def test_api_refuses_a_contact_typed_patch_without_payload(auth_client, patient: User) -> None:
@@ -191,4 +191,4 @@ def test_api_refuses_an_invalid_contact_patch(auth_client, patient: User) -> Non
     )
 
     assert response.status_code == 400
-    assert response.json() == {"payload": ["The emergency contact is invalid."]}
+    assert response.json() == {"payload": ["Le contact d'urgence est invalide."]}

@@ -407,7 +407,7 @@ def test_activation_unknown_code_is_generic(client) -> None:
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "Invalid or expired activation code."
+    assert response.json()["detail"] == "Code d'activation invalide ou expiré."
 
 
 def test_activation_expired_code_is_refused(client, super_admin: User, hospital: Hospital) -> None:

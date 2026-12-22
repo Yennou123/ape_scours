@@ -135,3 +135,132 @@ msgstr "حالة مهددة للحياة"
 
 msgid "Other"
 msgstr "أخرى"
+
+msgid "A credential object is required."
+msgstr "مطلوب كائن بيانات اعتماد."
+
+msgid "A second factor is required."
+msgstr "يلزم عامل تحقق ثانٍ."
+
+msgid "An emergency access is already open."
+msgstr "يوجد وصول طارئ مفتوح بالفعل."
+
+msgid "Document not found."
+msgstr "المستند غير موجود."
+
+msgid "Document scanning is temporarily unavailable."
+msgstr "فحص المستندات غير متاح مؤقتاً."
+
+msgid "If the address can be registered, a verification email has been sent."
+msgstr "إذا كان العنوان قابلاً للتسجيل، فقد تم إرسال رسالة تحقق."
+
+msgid "If the address has an account, a recovery request has been recorded."
+msgstr "إذا كان للعنوان حساب، فقد تم تسجيل طلب استعادة."
+
+msgid "If the address is pending, a verification email has been sent."
+msgstr "إذا كان العنوان في انتظار التحقق، فقد تم إرسال رسالة تحقق."
+
+msgid "Invalid credentials."
+msgstr "بيانات الدخول غير صالحة."
+
+msgid "Invalid or expired activation code."
+msgstr "رمز التفعيل غير صالح أو منتهي الصلاحية."
+
+msgid "Invalid or expired share code."
+msgstr "رمز المشاركة غير صالح أو منتهي الصلاحية."
+
+msgid "Invalid or expired verification link."
+msgstr "رابط التحقق غير صالح أو منتهي الصلاحية."
+
+msgid "Invalid or unavailable recovery link."
+msgstr "رابط الاستعادة غير صالح أو غير متاح."
+
+msgid "Invalid reason."
+msgstr "السبب غير صالح."
+
+msgid "Invalid recovery code."
+msgstr "رمز الاستعادة غير صالح."
+
+msgid "Invalid second factor."
+msgstr "عامل التحقق الثاني غير صالح."
+
+msgid "Invalid secret code."
+msgstr "الرمز السري غير صالح."
+
+msgid "No active authorisation for this patient."
+msgstr "لا يوجد إذن نشط لهذا المريض."
+
+msgid "No active hospital is attached to this account."
+msgstr "لا يوجد مستشفى نشط مرتبط بهذا الحساب."
+
+msgid "No active write authorisation for this patient."
+msgstr "لا يوجد إذن كتابة نشط لهذا المريض."
+
+msgid "No hospital is attached to this account."
+msgstr "لا يوجد مستشفى مرتبط بهذا الحساب."
+
+msgid "No pending passkey authentication."
+msgstr "لا توجد مصادقة معلّقة بمفتاح المرور."
+
+msgid "No pending passkey registration."
+msgstr "لا يوجد تسجيل معلّق لمفتاح المرور."
+
+msgid "No secret code is set."
+msgstr "لم يتم تعيين أي رمز سري."
+
+msgid "Passkey registration failed."
+msgstr "فشل تسجيل مفتاح المرور."
+
+msgid "SMS delivery is currently unavailable."
+msgstr "إرسال الرسائل النصية غير متاح حالياً."
+
+msgid "The access cannot be recorded, the request is refused."
+msgstr "تعذّر تسجيل الوصول، لذا يتم رفض الطلب."
+
+msgid "The code is invalid or expired."
+msgstr "الرمز غير صالح أو منتهي الصلاحية."
+
+msgid "The current secret code is incorrect."
+msgstr "الرمز السري الحالي غير صحيح."
+
+msgid "The emergency contact is invalid."
+msgstr "جهة الاتصال الطارئة غير صالحة."
+
+msgid "The hospital is not active."
+msgstr "المستشفى غير نشط."
+
+msgid "The payload must be a JSON object."
+msgstr "يجب أن تكون الحمولة كائن JSON."
+
+msgid "The phone number is invalid."
+msgstr "رقم الهاتف غير صالح."
+
+msgid "The secret code is invalid."
+msgstr "الرمز السري غير صالح."
+
+msgid "The secret code is temporarily locked."
+msgstr "الرمز السري مقفل مؤقتاً."
+
+msgid "Unknown deletion request."
+msgstr "طلب الحذف غير معروف."
+
+msgid "Unknown emergency card."
+msgstr "بطاقة الطوارئ غير معروفة."
+
+msgid "Unknown passkey."
+msgstr "مفتاح المرور غير معروف."
+
+msgid "Unknown recovery request."
+msgstr "طلب الاستعادة غير معروف."
+
+msgid "Unknown role."
+msgstr "الدور غير معروف."
+
+msgid "Unknown session."
+msgstr "الجلسة غير معروفة."
+
+msgid "Unsupported, empty or too large document."
+msgstr "مستند غير مدعوم أو فارغ أو كبير جداً."
+
+msgid "Verify a phone number first."
+msgstr "تحقّق من رقم هاتف أولاً."
