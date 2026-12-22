@@ -131,8 +131,23 @@ d’urgence implémentées et testées ; envoi désactivé par défaut tant que
 - Vérifier la file `notifications` en production : elle exécute
   `send_notifications` toutes les 60 s ; sans elle, emails et SMS restent en
   attente.
-- Faire valider le texte des SMS (français, arabe à ajouter) et le coût par
-  message (corps borné à 480 caractères).
+- Faire valider le texte des SMS (français et arabe) et le coût par message
+  (corps borné à 480 caractères).
+
+### Langue des notifications backend
+
+- Chaque compte porte une langue `fr` ou `ar` (défaut `fr`), exposée et
+  modifiable via `PATCH /api/auth/me/`. Le sélecteur de langue du frontend la
+  met à jour et applique la langue enregistrée à la connexion.
+- Les emails d’activation, de récupération de compte, de décision de
+  suppression, les SMS d’accès d’urgence et les alertes aux contacts
+  d’urgence sont rendus dans la langue du destinataire (celle du patient pour
+  un contact), avec repli en français.
+- Les catalogues sont dans `backend/locale/fr` et `backend/locale/ar`
+  (`.po` et `.mo` commités). `backend/scripts/compile_messages.py` les compile
+  sans dépendre de GNU gettext ; l’image Docker et la CI l’exécutent.
+- Textes encore non traduits côté backend : messages d’erreur de l’API et
+  libellés de l’export PDF (hors périmètre des notifications).
 
 ## 1 ter. Sauvegardes chiffrées et restauration
 

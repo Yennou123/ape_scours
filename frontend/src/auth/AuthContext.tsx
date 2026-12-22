@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { api, ApiError, clearCsrfToken } from "../api/client";
+import i18n from "../i18n";
 import { AuthContext, type AuthValue, type Me } from "./context";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -11,6 +12,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const current = await api<Me>("/api/auth/me/");
       setMe(current);
+      if (current.language && current.language !== i18n.language) {
+        void i18n.changeLanguage(current.language);
+      }
       return current;
     } catch (error) {
       if (error instanceof ApiError && [401, 403].includes(error.status)) {

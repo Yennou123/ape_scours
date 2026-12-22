@@ -40,6 +40,12 @@ class EmailTokenSerializer(serializers.Serializer):
     token = serializers.CharField(max_length=512, trim_whitespace=True)
 
 
+class LanguageUpdateSerializer(serializers.Serializer):
+    """Validate the notification language chosen by an account."""
+
+    language = serializers.ChoiceField(choices=User.Language.choices)
+
+
 class EmailOnlySerializer(serializers.Serializer):
     """Validate an address for a verification resend."""
 

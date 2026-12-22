@@ -14,9 +14,10 @@ from datetime import timedelta
 
 from django.contrib.auth.hashers import check_password, make_password
 from django.db import transaction
-from django.utils import timezone
+from django.utils import timezone, translation
 from django.utils.translation import gettext
 
+from apps.accounts.language import language_for
 from apps.audit.services import record_event
 from apps.notifications.sms import (
     SmsError,
@@ -104,12 +105,14 @@ def phone_status(profile: PatientProfile) -> dict[str, object]:
     }
 
 
-def _deliver_code(phone: str, code: str) -> None:
-    """Send the one-time code once; never log the code or the number."""
-    body = gettext(
-        "Your APE-scours verification code is %(code)s. It expires in 10 minutes. Never share it."
-    ) % {"code": code}
-    send_sms(phone, body)
+def _deliver_code(phone: str, code: str, language: str = "fr") -> None:
+    """Send the one-time code in the patient's language; never log it."""
+    with translation.override(language):
+        body = gettext(
+            "Your APE-scours verification code is %(code)s. "
+            "It expires in 10 minutes. Never share it."
+        ) % {"code": code}
+        send_sms(phone, body)
 
 
 def request_verification_code(profile: PatientProfile, raw_phone: str) -> None:
@@ -144,7 +147,7 @@ def request_verification_code(profile: PatientProfile, raw_phone: str) -> None:
         challenge.save()
 
     try:
-        _deliver_code(phone, code)
+        _deliver_code(phone, code, language_for(profile.user))
     except SmsError as exc:
         PhoneVerificationChallenge.objects.filter(pk=challenge.pk).update(
             consumed_at=timezone.now(),

@@ -246,6 +246,7 @@ def test_me_returns_account_state(client, patient: User) -> None:
         "username": patient.get_username(),
         "role": User.Role.PATIENT,
         "totp_confirmed": False,
+        "language": User.Language.FRENCH,
     }
 
     _, secret = setup_totp(patient)

@@ -66,6 +66,7 @@ from apps.accounts.serializers import (
     DeletionDecisionSerializer,
     EmailOnlySerializer,
     EmailTokenSerializer,
+    LanguageUpdateSerializer,
     LoginSerializer,
     PasskeyAssertionSerializer,
     PasskeyCredentialSerializer,
@@ -153,18 +154,30 @@ class MeView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    @staticmethod
+    def _payload(user) -> dict[str, object]:
+        """Describe the account and its second factor, never medical data."""
+        return {
+            "username": user.get_username(),
+            "role": user.role,
+            "totp_confirmed": TOTPDevice.objects.filter(
+                user=user,
+                confirmed_at__isnull=False,
+            ).exists(),
+            "language": user.language,
+        }
+
     def get(self, request: Request) -> Response:
         """Describe the signed-in account and its second factor."""
-        return Response(
-            {
-                "username": request.user.get_username(),
-                "role": request.user.role,
-                "totp_confirmed": TOTPDevice.objects.filter(
-                    user=request.user,
-                    confirmed_at__isnull=False,
-                ).exists(),
-            }
-        )
+        return Response(self._payload(request.user))
+
+    def patch(self, request: Request) -> Response:
+        """Store the caller's notification language."""
+        serializer = LanguageUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        request.user.language = serializer.validated_data["language"]
+        request.user.save(update_fields=["language"])
+        return Response(self._payload(request.user))
 
 
 class TotpSetupView(APIView):

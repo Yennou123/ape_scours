@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "../App";
+import { clearCsrfToken } from "../api/client";
 import i18n from "../i18n";
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -30,6 +31,8 @@ function mockRoutes(routes: Record<string, Handler>): void {
 describe("application shell", () => {
   beforeEach(async () => {
     window.history.pushState({}, "", "/");
+    document.cookie = "csrftoken=fictitious-csrf-token; path=/";
+    clearCsrfToken();
     await i18n.changeLanguage("fr");
   });
 
@@ -94,5 +97,67 @@ describe("application shell", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Entrées médicales" })).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Accès d'urgence (bris de glace)" })).toBeInTheDocument();
+  });
+
+  it("applies the stored account language on load", async () => {
+    mockRoutes({
+      "/api/auth/me/": () =>
+        jsonResponse(200, {
+          username: "fictitious-patient",
+          role: "patient",
+          totp_confirmed: true,
+          language: "ar",
+        }),
+      "/api/patient/entries/": () => jsonResponse(200, []),
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(document.documentElement.dir).toBe("rtl");
+      expect(i18n.language).toBe("ar");
+    });
+  });
+
+  it("stores the language choice on the account", async () => {
+    const patchRequests: Array<{ method?: string; body: unknown }> = [];
+    mockRoutes({
+      "/api/auth/me/": (init) => {
+        if (init?.method === "PATCH") {
+          patchRequests.push({
+            method: init.method,
+            body: JSON.parse(String(init.body)) as unknown,
+          });
+          return jsonResponse(200, {
+            username: "fictitious-patient",
+            role: "patient",
+            totp_confirmed: true,
+            language: "ar",
+          });
+        }
+        return jsonResponse(200, {
+          username: "fictitious-patient",
+          role: "patient",
+          totp_confirmed: true,
+          language: "fr",
+        });
+      },
+      "/api/patient/entries/": () => jsonResponse(200, []),
+    });
+
+    render(<App />);
+    await screen.findByRole("heading", {
+      name: "Bonjour, fictitious-patient",
+    });
+
+    const switcher = screen.getByRole("group", { name: "Langue" });
+    fireEvent.click(within(switcher).getByRole("button", { name: "العربية" }));
+
+    await waitFor(() => expect(patchRequests).toHaveLength(1));
+    expect(patchRequests[0]).toEqual({
+      method: "PATCH",
+      body: { language: "ar" },
+    });
+    expect(i18n.language).toBe("ar");
   });
 });

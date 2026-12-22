@@ -12,9 +12,10 @@ from typing import TYPE_CHECKING
 
 from django.conf import settings
 from django.core.mail import send_mail
-from django.utils import timezone
+from django.utils import timezone, translation
 from django.utils.translation import gettext
 
+from apps.accounts.language import language_for
 from apps.notifications.models import Notification
 from apps.notifications.sms import MAX_BODY_LENGTH as SMS_MAX_BODY_LENGTH
 from apps.notifications.sms import send_sms
@@ -272,6 +273,15 @@ def _delivery_address(notification: Notification) -> str:
         return ""
 
 
+def _notification_language(notification: Notification) -> str:
+    """Return the recipient's language for rendering one notice."""
+    if notification.contact_entry_id is not None:
+        return language_for(notification.contact_entry.patient.user)
+    if notification.recipient is not None:
+        return language_for(notification.recipient)
+    return "fr"
+
+
 def _mark_failed(notification: Notification, error: str) -> None:
     """Store a final failure, without any transport detail."""
     notification.status = Notification.Status.FAILED
@@ -290,7 +300,7 @@ def deliver_pending(limit: int = 100) -> dict[str, int]:
             status=Notification.Status.PENDING,
             attempts__lt=MAX_SEND_ATTEMPTS,
         )
-        .select_related("recipient", "contact_entry__patient")
+        .select_related("recipient", "contact_entry__patient__user")
         .order_by("created_at", "id")[:limit]
     )
 
@@ -303,17 +313,18 @@ def deliver_pending(limit: int = 100) -> dict[str, int]:
             continue
 
         try:
-            if notification.channel == Notification.Channel.SMS:
-                send_sms(address, render_sms(notification))
-            else:
-                subject, body = render(notification)
-                send_mail(
-                    subject,
-                    body,
-                    settings.DEFAULT_FROM_EMAIL,
-                    [address],
-                    fail_silently=False,
-                )
+            with translation.override(_notification_language(notification)):
+                if notification.channel == Notification.Channel.SMS:
+                    send_sms(address, render_sms(notification))
+                else:
+                    subject, body = render(notification)
+                    send_mail(
+                        subject,
+                        body,
+                        settings.DEFAULT_FROM_EMAIL,
+                        [address],
+                        fail_silently=False,
+                    )
         except Exception:  # noqa: BLE001 - the notice must never crash the worker
             logger.warning("notification.delivery_failed")
             notification.last_error = ERROR_TRANSPORT

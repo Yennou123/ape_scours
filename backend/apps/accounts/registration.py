@@ -17,6 +17,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.translation import gettext
 
+from apps.accounts.language import activate_language
 from apps.accounts.models import User
 from apps.audit.services import record_event
 
@@ -55,12 +56,16 @@ def _verification_link(token: str) -> str:
 
 
 def send_verification_email(user: User) -> None:
-    """Send the activation link to the pending account."""
+    """Send the activation link in the pending account language."""
     link = _verification_link(make_verification_token(user))
+    with activate_language(user):
+        subject = gettext("Activate your APE-scours account")
+        body = gettext("Open this link within 24 hours to activate your account: %(link)s") % {
+            "link": link
+        }
     send_mail(
-        gettext("Activate your APE-scours account"),
-        gettext("Open this link within 24 hours to activate your account: %(link)s")
-        % {"link": link},
+        subject,
+        body,
         settings.DEFAULT_FROM_EMAIL,
         [user.email],
         fail_silently=False,
@@ -68,15 +73,18 @@ def send_verification_email(user: User) -> None:
 
 
 def _send_duplicate_notice(user: User) -> None:
-    """Warn the real owner without answering differently to the caller."""
+    """Warn the real owner in their language without revealing the account."""
     try:
-        send_mail(
-            gettext("APE-scours registration attempt"),
-            gettext(
+        with activate_language(user):
+            subject = gettext("APE-scours registration attempt")
+            body = gettext(
                 "Someone tried to register with this address. If it was you, "
                 "sign in or recover your account instead; otherwise ignore "
                 "this message."
-            ),
+            )
+        send_mail(
+            subject,
+            body,
             settings.DEFAULT_FROM_EMAIL,
             [user.email],
             fail_silently=False,

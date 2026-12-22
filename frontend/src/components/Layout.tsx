@@ -2,14 +2,24 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 
+import { api } from "../api/client";
 import { useAuth } from "../auth/context";
 import type { Language } from "../i18n";
 
 export function LanguageSwitch() {
   const { i18n } = useTranslation();
+  const { me } = useAuth();
 
   const change = (language: Language) => {
     void i18n.changeLanguage(language);
+    if (me) {
+      void api("/api/auth/me/", {
+        method: "PATCH",
+        body: { language },
+      }).catch(() => {
+        // Keep the local language even when the preference cannot be stored.
+      });
+    }
   };
 
   return (

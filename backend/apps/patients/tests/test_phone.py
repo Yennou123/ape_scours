@@ -224,3 +224,19 @@ def test_changing_number_turns_sms_off(profile, monkeypatch) -> None:
     profile.refresh_from_db()
     assert phone.decrypt_phone(profile) == "+212700000000"
     assert profile.sms_notifications_enabled is False
+
+
+def test_verification_sms_uses_the_patient_language(profile, monkeypatch) -> None:
+    """The one-time code message follows the stored account language."""
+    user = profile.user
+    user.language = User.Language.ARABIC
+    user.save(update_fields=["language"])
+    calls: list[dict] = []
+    monkeypatch.setattr(phone, "send_sms", fake_sms(calls))
+
+    phone.request_verification_code(profile, "06 12 34 56 78")
+
+    assert len(calls) == 1
+    assert "رمز التحقق" in calls[0]["body"]
+    assert "verification code" not in calls[0]["body"]
+    assert CODE_PATTERN.search(calls[0]["body"]) is not None

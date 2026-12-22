@@ -23,6 +23,7 @@ from django.db.models import Q, QuerySet
 from django.utils import timezone
 from django.utils.translation import gettext
 
+from apps.accounts.language import activate_language
 from apps.accounts.models import AccountRecoveryRequest, DeviceSession, User
 from apps.accounts.registration import normalize_email
 from apps.accounts.services import generate_recovery_codes
@@ -106,61 +107,54 @@ def _safe_send(subject: str, body: str, recipient: str) -> bool:
 
 def _notify_requested(request: AccountRecoveryRequest) -> bool:
     """Tell the patient a request exists and nothing happens at once."""
-    body = gettext(
-        "A recovery request was filed for your account (reference %(reference)s). "
-        "A human check is required and access is only restored 48 hours after "
-        "the request. If you did not ask for this, sign in and change your "
-        "password."
-    ) % {"reference": request.reference}
-    return _safe_send(
-        gettext("APE-scours account recovery request"),
-        body,
-        request.user.email,
-    )
+    with activate_language(request.user):
+        subject = gettext("APE-scours account recovery request")
+        body = gettext(
+            "A recovery request was filed for your account (reference "
+            "%(reference)s). A human check is required and access is only "
+            "restored 48 hours after the request. If you did not ask for "
+            "this, sign in and change your password."
+        ) % {"reference": request.reference}
+    return _safe_send(subject, body, request.user.email)
 
 
 def _notify_approved(request: AccountRecoveryRequest) -> bool:
     """Send the reset link, usable once the safety delay has elapsed."""
-    body = gettext(
-        "Your recovery request %(reference)s was approved. The link below only "
-        "works once 48 hours have passed since your request, and until "
-        "%(days)s days after this message: %(link)s"
-    ) % {
-        "reference": request.reference,
-        "days": RECOVERY_TOKEN_MAX_AGE // (24 * 60 * 60),
-        "link": _recovery_link(make_recovery_token(request)),
-    }
-    return _safe_send(
-        gettext("APE-scours account recovery approved"),
-        body,
-        request.user.email,
-    )
+    with activate_language(request.user):
+        subject = gettext("APE-scours account recovery approved")
+        body = gettext(
+            "Your recovery request %(reference)s was approved. The link below "
+            "only works once 48 hours have passed since your request, and "
+            "until %(days)s days after this message: %(link)s"
+        ) % {
+            "reference": request.reference,
+            "days": RECOVERY_TOKEN_MAX_AGE // (24 * 60 * 60),
+            "link": _recovery_link(make_recovery_token(request)),
+        }
+    return _safe_send(subject, body, request.user.email)
 
 
 def _notify_rejected(request: AccountRecoveryRequest) -> bool:
     """Tell the patient the request was refused, without details."""
-    body = gettext(
-        "Your recovery request %(reference)s was refused. If you think this "
-        "is a mistake, contact the platform support."
-    ) % {"reference": request.reference}
-    return _safe_send(
-        gettext("APE-scours account recovery refused"),
-        body,
-        request.user.email,
-    )
+    with activate_language(request.user):
+        subject = gettext("APE-scours account recovery refused")
+        body = gettext(
+            "Your recovery request %(reference)s was refused. If you think "
+            "this is a mistake, contact the platform support."
+        ) % {"reference": request.reference}
+    return _safe_send(subject, body, request.user.email)
 
 
 def _notify_completed(user: User) -> bool:
     """Warn the owner once the password has been reset."""
-    return _safe_send(
-        gettext("APE-scours password reset"),
-        gettext(
+    with activate_language(user):
+        subject = gettext("APE-scours password reset")
+        body = gettext(
             "The password of your account was reset after an account recovery. "
             "All devices were signed out and new recovery codes were issued. "
             "If you did not do this, contact the platform support immediately."
-        ),
-        user.email,
-    )
+        )
+    return _safe_send(subject, body, user.email)
 
 
 def request_recovery(email: str) -> AccountRecoveryRequest | None:

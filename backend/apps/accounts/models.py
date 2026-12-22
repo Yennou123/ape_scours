@@ -22,12 +22,25 @@ class User(AbstractUser):
         HOSPITAL_ADMIN = "hospital_admin", _("Hospital administrator")
         SUPER_ADMIN = "super_admin", _("Super administrator")
 
+    class Language(models.TextChoices):
+        """Languages supported by the backend notifications."""
+
+        FRENCH = "fr", _("French")
+        ARABIC = "ar", _("Arabic")
+
     role = models.CharField(
         _("role"),
         max_length=20,
         choices=Role.choices,
         default=Role.PATIENT,
         help_text=_("Role of the user on the platform."),
+    )
+    language = models.CharField(
+        _("language"),
+        max_length=2,
+        choices=Language.choices,
+        default=Language.FRENCH,
+        help_text=_("Language used for notifications sent to this account."),
     )
     email_verified_at = models.DateTimeField(
         _("email verified at"),

@@ -1,0 +1,137 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: ape-scours\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Emergency access to your APE-scours medical record"
+msgstr "وصول طارئ إلى سجلك الطبي APE-scours"
+
+msgid ""
+"An emergency access to your APE-scours record was opened on %(date)s at "
+"%(hospital)s. Declared reason: %(reason)s. Sign in to review your access "
+"journal. If you did not expect this access, contact the platform support."
+msgstr ""
+"تم فتح وصول طارئ إلى سجل APE-scours الخاص بك بتاريخ %(date)s في %(hospital)s. "
+"السبب المعلن: %(reason)s. سجّل الدخول لمراجعة سجل الوصول. إذا لم تكن تتوقع "
+"هذا الوصول، فاتصل بدعم المنصة."
+
+msgid "APE-scours account deletion approved"
+msgstr "تمت الموافقة على حذف حساب APE-scours"
+
+msgid ""
+"Your account deletion request %(reference)s was approved. An administrator "
+"will delete your account and your medical record. If you did not ask for "
+"this, contact the platform support."
+msgstr ""
+"تمت الموافقة على طلب حذف حسابك %(reference)s. سيقوم المسؤول بحذف حسابك "
+"وسجلك الطبي. إذا لم تطلب ذلك، فاتصل بدعم المنصة."
+
+msgid "APE-scours account deletion refused"
+msgstr "تم رفض حذف حساب APE-scours"
+
+msgid ""
+"Your account deletion request %(reference)s was refused. Your account and "
+"your medical record remain unchanged. Contact the platform support for "
+"details."
+msgstr ""
+"تم رفض طلب حذف حسابك %(reference)s. يبقى حسابك وسجلك الطبي دون تغيير. اتصل "
+"بدعم المنصة للحصول على التفاصيل."
+
+msgid ""
+"APE-scours: emergency access to your record at %(hospital)s (%(date)s). "
+"Reason: %(reason)s. Check your access journal."
+msgstr ""
+"APE-scours: وصول طارئ إلى سجلك في %(hospital)s (%(date)s). السبب: %(reason)s. "
+"راجع سجل الوصول."
+
+msgid ""
+"APE-scours: emergency access to the record of a person you are listed as an "
+"emergency contact for at %(hospital)s (%(date)s). Reason: %(reason)s."
+msgstr ""
+"APE-scours: وصول طارئ إلى سجل شخص أنت مسجّل كجهة اتصال طارئة له في "
+"%(hospital)s (%(date)s). السبب: %(reason)s."
+
+msgid ""
+"Your APE-scours verification code is %(code)s. It expires in 10 minutes. "
+"Never share it."
+msgstr ""
+"رمز التحقق الخاص بك في APE-scours هو %(code)s. تنتهي صلاحيته خلال 10 دقائق. "
+"لا تشاركه أبداً."
+
+msgid "Activate your APE-scours account"
+msgstr "فعّل حسابك على APE-scours"
+
+msgid "Open this link within 24 hours to activate your account: %(link)s"
+msgstr "افتح هذا الرابط خلال 24 ساعة لتفعيل حسابك: %(link)s"
+
+msgid "APE-scours registration attempt"
+msgstr "محاولة تسجيل على APE-scours"
+
+msgid ""
+"Someone tried to register with this address. If it was you, sign in or "
+"recover your account instead; otherwise ignore this message."
+msgstr ""
+"حاول شخص ما التسجيل بهذا العنوان. إذا كنت أنت، فسجّل الدخول أو استعد "
+"حسابك بدلاً من ذلك؛ وإلا فتجاهل هذه الرسالة."
+
+msgid "APE-scours account recovery request"
+msgstr "طلب استعادة حساب APE-scours"
+
+msgid ""
+"A recovery request was filed for your account (reference %(reference)s). A "
+"human check is required and access is only restored 48 hours after the "
+"request. If you did not ask for this, sign in and change your password."
+msgstr ""
+"تم تقديم طلب استعادة لحسابك (المرجع %(reference)s). يلزم التحقق البشري ولا "
+"يُستعاد الوصول إلا بعد 48 ساعة من الطلب. إذا لم تطلب ذلك، فسجّل الدخول "
+"وغيّر كلمة المرور."
+
+msgid "APE-scours account recovery approved"
+msgstr "تمت الموافقة على استعادة حساب APE-scours"
+
+msgid ""
+"Your recovery request %(reference)s was approved. The link below only works "
+"once 48 hours have passed since your request, and until %(days)s days "
+"after this message: %(link)s"
+msgstr ""
+"تمت الموافقة على طلب الاستعادة %(reference)s. الرابط أدناه لا يعمل إلا بعد "
+"مرور 48 ساعة على طلبك، وحتى %(days)s يومًا بعد هذه الرسالة: %(link)s"
+
+msgid "APE-scours account recovery refused"
+msgstr "تم رفض استعادة حساب APE-scours"
+
+msgid ""
+"Your recovery request %(reference)s was refused. If you think this is a "
+"mistake, contact the platform support."
+msgstr ""
+"تم رفض طلب الاستعادة %(reference)s. إذا كنت تعتقد أن هذا خطأ، فاتصل بدعم "
+"المنصة."
+
+msgid "APE-scours password reset"
+msgstr "تمت إعادة تعيين كلمة مرور APE-scours"
+
+msgid ""
+"The password of your account was reset after an account recovery. All "
+"devices were signed out and new recovery codes were issued. If you did not "
+"do this, contact the platform support immediately."
+msgstr ""
+"تمت إعادة تعيين كلمة مرور حسابك بعد استعادة الحساب. تم تسجيل الخروج من جميع "
+"الأجهزة وإصدار رموز استعادة جديدة. إذا لم تقم بذلك، فاتصل بدعم المنصة فورًا."
+
+msgid "Patient unconscious"
+msgstr "المريض فاقد الوعي"
+
+msgid "Accident"
+msgstr "حادث"
+
+msgid "Patient unable to consent"
+msgstr "المريض غير قادر على الموافقة"
+
+msgid "Life-threatening emergency"
+msgstr "حالة مهددة للحياة"
+
+msgid "Other"
+msgstr "أخرى"

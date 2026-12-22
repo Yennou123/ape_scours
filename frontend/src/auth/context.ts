@@ -1,11 +1,14 @@
 import { createContext, useContext } from "react";
 
+import type { Language } from "../i18n";
+
 export type Role = "patient" | "doctor" | "hospital_admin" | "super_admin";
 
 export interface Me {
   username: string;
   role: Role;
   totp_confirmed: boolean;
+  language?: Language;
 }
 
 export interface AuthValue {

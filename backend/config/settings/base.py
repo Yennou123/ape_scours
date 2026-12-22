@@ -203,6 +203,9 @@ TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
 
+#: Project-wide message catalogs (notifications, OTP SMS, account emails).
+LOCALE_PATHS = [BASE_DIR / "locale"]
+
 # Session cookies are never readable from JavaScript. ``Secure`` is forced
 # in production (see prod.py). The idle lifetime is set per role at login
 # (15 min for a patient, 10 min otherwise) and slides on each request.

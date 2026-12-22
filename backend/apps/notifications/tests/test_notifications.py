@@ -25,7 +25,7 @@ from apps.patients.models import PatientProfile
 from apps.patients.services import get_or_create_profile
 from django.core import mail
 from django.core.management import call_command
-from django.utils import timezone
+from django.utils import timezone, translation
 
 pytestmark = pytest.mark.django_db
 
@@ -598,3 +598,100 @@ def test_contact_opt_out_before_delivery_prevents_the_sms(
     assert contact_notice.status == Notification.Status.FAILED
     assert contact_notice.last_error == ERROR_NO_ADDRESS
     assert [to for to, _ in sms_calls] == [PHONE]
+
+
+def test_emergency_email_is_localized_in_arabic(
+    doctor: DoctorProfile, patient: PatientProfile
+) -> None:
+    """An Arabic patient receives the emergency email in Arabic."""
+    patient.user.language = User.Language.ARABIC
+    patient.user.save(update_fields=["language"])
+    open_access(doctor, patient)
+
+    assert deliver_pending() == {"sent": 1, "failed": 0, "pending": 0}
+
+    assert len(mail.outbox) == 1
+    message = mail.outbox[0]
+    assert message.subject == "وصول طارئ إلى سجلك الطبي APE-scours"
+    assert "تم فتح وصول طارئ" in message.body
+    assert "Fictitious Notification Hospital" in message.body
+    assert "المريض فاقد الوعي" in message.body
+    assert "Emergency access" not in message.body
+
+
+def test_sms_notices_follow_the_patient_language(
+    doctor: DoctorProfile, sms_patient: PatientProfile, monkeypatch
+) -> None:
+    """Patient and contact SMS are rendered in the patient's language."""
+    sms_patient.user.language = User.Language.ARABIC
+    sms_patient.user.save(update_fields=["language"])
+    add_contact(sms_patient)
+    open_access(doctor, sms_patient)
+    sms_calls: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        "apps.notifications.services.send_sms",
+        lambda to, body: sms_calls.append((to, body)),
+    )
+
+    assert deliver_pending() == {"sent": 3, "failed": 0, "pending": 0}
+
+    assert len(sms_calls) == 2
+    for _, body in sms_calls:
+        assert "APE-scours" in body
+        assert "وصول طارئ" in body
+        assert "Emergency access" not in body
+        assert len(body) <= SMS_MAX_BODY_LENGTH
+    contact_body = next(body for to, body in sms_calls if to == "+212698765432")
+    assert "سجل شخص" in contact_body
+
+
+def test_unknown_language_falls_back_to_french(
+    doctor: DoctorProfile, patient: PatientProfile
+) -> None:
+    """A legacy or corrupted language value still renders a French notice."""
+    User.objects.filter(pk=patient.user_id).update(language="de")
+    patient.user.refresh_from_db()
+    open_access(doctor, patient)
+
+    assert deliver_pending() == {"sent": 1, "failed": 0, "pending": 0}
+
+    message = mail.outbox[0]
+    assert message.subject == "Accès d'urgence à votre dossier médical APE-scours"
+    assert "Un accès d'urgence" in message.body
+
+
+def test_deletion_decision_email_is_localized_in_arabic(patient: PatientProfile) -> None:
+    """The deletion decision email follows the patient's language."""
+    patient.user.language = User.Language.ARABIC
+    patient.user.save(update_fields=["language"])
+    Notification.objects.create(
+        recipient=patient.user,
+        kind=Notification.Kind.DELETION_DECIDED,
+        context={"reference": "FICT-REF-1", "status": "approved"},
+    )
+
+    assert deliver_pending() == {"sent": 1, "failed": 0, "pending": 0}
+
+    message = mail.outbox[0]
+    assert message.subject == "تمت الموافقة على حذف حساب APE-scours"
+    assert "FICT-REF-1" in message.body
+    assert "تمت الموافقة على طلب حذف" in message.body
+
+
+def test_reason_label_is_translated_under_an_override(doctor: DoctorProfile) -> None:
+    """Reason labels stored as codes are rendered in the active language."""
+    notification = Notification(
+        kind=Notification.Kind.EMERGENCY_ACCESS,
+        channel=Notification.Channel.EMAIL,
+        context={
+            "hospital": "Fictitious Notification Hospital",
+            "reason": EmergencyAccess.Reason.UNCONSCIOUS,
+            "started_at": "2026-12-20T22:00:00+00:00",
+        },
+    )
+
+    with translation.override("ar"):
+        _, body = render(notification)
+
+    assert "المريض فاقد الوعي" in body
+    assert "Patient unconscious" not in body
