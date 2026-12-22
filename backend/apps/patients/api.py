@@ -21,6 +21,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsPatient
 from apps.audit.api import record_access
+from apps.patients.contacts import EmergencyContactError
 from apps.patients.export import export_patient_data
 from apps.patients.models import MedicalEntry
 from apps.patients.pdf import build_patient_pdf
@@ -87,12 +88,15 @@ class PatientEntryListCreateView(APIView):
         record_access(request.user, ACTION_CREATE, target_type=TARGET_TYPE)
 
         profile = get_or_create_profile(request.user)
-        entry = add_entry(
-            profile,
-            serializer.validated_data["entry_type"],
-            serializer.validated_data["payload"],
-            include_in_emergency=serializer.validated_data["include_in_emergency"],
-        )
+        try:
+            entry = add_entry(
+                profile,
+                serializer.validated_data["entry_type"],
+                serializer.validated_data["payload"],
+                include_in_emergency=serializer.validated_data["include_in_emergency"],
+            )
+        except EmergencyContactError as exc:
+            raise DRFValidationError({"payload": [_("The emergency contact is invalid.")]}) from exc
         return Response(
             MedicalEntryReadSerializer(entry).data,
             status=status.HTTP_201_CREATED,
@@ -126,8 +130,20 @@ class PatientEntryDetailView(APIView):
         if "include_in_emergency" in data:
             entry.include_in_emergency = data["include_in_emergency"]
 
+        if (
+            "entry_type" in data
+            and entry.entry_type == MedicalEntry.EntryType.EMERGENCY_CONTACT
+            and "payload" not in data
+        ):
+            raise DRFValidationError({"payload": [_("The emergency contact is invalid.")]})
+
         if "payload" in data:
-            update_entry(entry, data["payload"])
+            try:
+                update_entry(entry, data["payload"])
+            except EmergencyContactError as exc:
+                raise DRFValidationError(
+                    {"payload": [_("The emergency contact is invalid.")]}
+                ) from exc
         else:
             entry.save()
 

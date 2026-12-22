@@ -47,11 +47,12 @@ def _bounded(value: object, limit: int) -> str:
 def queue_emergency_access_notification(access: EmergencyAccess) -> list[Notification]:
     """Queue the patient's notices for one break-glass access.
 
-    An email is always queued. An SMS is queued only when the patient has a
-    verified phone number and explicitly enabled SMS notifications. Called
-    inside the access transaction: the notices exist if and only if the
-    access exists. Only display values are stored, never medical content or
-    the phone number.
+    An email is always queued. An SMS is queued to the patient only when the
+    phone number is verified and SMS notifications are explicitly enabled.
+    Each structured emergency contact with ``notify_sms`` also gets an SMS.
+    Called inside the access transaction: the notices exist if and only if
+    the access exists. Only display values are stored, never medical content,
+    the phone number or the contact details.
     """
     context = {
         "hospital": access.doctor.hospital.name,
@@ -76,6 +77,47 @@ def queue_emergency_access_notification(access: EmergencyAccess) -> list[Notific
             Notification.objects.create(
                 recipient=patient.user,
                 kind=Notification.Kind.EMERGENCY_ACCESS,
+                channel=Notification.Channel.SMS,
+                context=context,
+            )
+        )
+    notifications.extend(_queue_emergency_contact_notifications(access, context))
+    return notifications
+
+
+def _queue_emergency_contact_notifications(
+    access: EmergencyAccess,
+    context: dict[str, str],
+) -> list[Notification]:
+    """Queue one SMS per structured emergency contact that opted in.
+
+    Only contacts the patient keeps in the emergency sheet are notified: an
+    excluded contact is not part of the emergency disclosure.
+    """
+    from apps.patients import crypto  # local: keep app layers apart
+    from apps.patients.contacts import emergency_contact_from_payload
+    from apps.patients.models import MedicalEntry
+    from apps.patients.services import read_entry
+
+    notifications: list[Notification] = []
+    entries = MedicalEntry.objects.filter(
+        patient=access.patient,
+        entry_type=MedicalEntry.EntryType.EMERGENCY_CONTACT,
+        include_in_emergency=True,
+    )
+    for entry in entries:
+        try:
+            contact = emergency_contact_from_payload(read_entry(entry))
+        except crypto.EncryptionError:
+            logger.warning("notification.contact_unreadable")
+            continue
+        if contact is None or not contact["notify_sms"]:
+            continue
+        notifications.append(
+            Notification.objects.create(
+                recipient=None,
+                contact_entry=entry,
+                kind=Notification.Kind.EMERGENCY_CONTACT,
                 channel=Notification.Channel.SMS,
                 context=context,
             )
@@ -153,18 +195,32 @@ def render_sms(notification: Notification) -> str:
     """Render a bounded SMS body from display values only."""
     from apps.access.models import EmergencyAccess  # local: keep app layers apart
 
-    if notification.kind != Notification.Kind.EMERGENCY_ACCESS:
-        raise ValueError("Unsupported SMS notification kind.")
     context = notification.context or {}
     reason = dict(EmergencyAccess.Reason.choices).get(context.get("reason", ""), "")
-    body = gettext(
-        "APE-scours: emergency access to your record at %(hospital)s "
-        "(%(date)s). Reason: %(reason)s. Check your access journal."
-    ) % {
+    values = {
         "hospital": _bounded(context.get("hospital", ""), SMS_FIELD_LIMIT),
         "date": _bounded(context.get("started_at", ""), SMS_DATE_LIMIT),
         "reason": _bounded(reason, SMS_FIELD_LIMIT),
     }
+    if notification.kind == Notification.Kind.EMERGENCY_ACCESS:
+        body = (
+            gettext(
+                "APE-scours: emergency access to your record at %(hospital)s "
+                "(%(date)s). Reason: %(reason)s. Check your access journal."
+            )
+            % values
+        )
+    elif notification.kind == Notification.Kind.EMERGENCY_CONTACT:
+        body = (
+            gettext(
+                "APE-scours: emergency access to the record of a person you are "
+                "listed as an emergency contact for at %(hospital)s (%(date)s). "
+                "Reason: %(reason)s."
+            )
+            % values
+        )
+    else:
+        raise ValueError("Unsupported SMS notification kind.")
     if len(body) > SMS_MAX_BODY_LENGTH:
         return body[: SMS_MAX_BODY_LENGTH - 1].rstrip() + "…"
     return body
@@ -173,11 +229,29 @@ def render_sms(notification: Notification) -> str:
 def _delivery_address(notification: Notification) -> str:
     """Resolve a delivery address without ever logging or storing it.
 
-    For SMS, the current consent state and the patient's encrypted number are
-    read at delivery time. A missed, unverified, disabled or unreadable number
-    returns an empty address so the notice fails without trying a provider.
+    For a contact notice, the encrypted entry is decrypted at delivery time
+    and only a current ``notify_sms`` contact is used. For a patient SMS, the
+    current consent state and encrypted number are read at delivery time. A
+    missing, unverified, disabled, unreadable or legacy target returns an
+    empty address so the notice fails without trying a provider.
     """
+    if notification.contact_entry_id is not None:
+        from apps.patients import crypto  # local: keep app layers apart
+        from apps.patients.contacts import emergency_contact_from_payload
+        from apps.patients.services import read_entry
+
+        try:
+            contact = emergency_contact_from_payload(read_entry(notification.contact_entry))
+        except crypto.EncryptionError:
+            logger.warning("notification.contact_unreadable")
+            return ""
+        if contact is None or not contact["notify_sms"]:
+            return ""
+        return contact["phone"]
+
     if notification.channel != Notification.Channel.SMS:
+        if notification.recipient is None:
+            return ""
         return (notification.recipient.email or "").strip()
 
     from apps.patients.models import PatientProfile  # local: keep app layers apart
@@ -216,7 +290,7 @@ def deliver_pending(limit: int = 100) -> dict[str, int]:
             status=Notification.Status.PENDING,
             attempts__lt=MAX_SEND_ATTEMPTS,
         )
-        .select_related("recipient")
+        .select_related("recipient", "contact_entry__patient")
         .order_by("created_at", "id")[:limit]
     )
 

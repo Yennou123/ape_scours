@@ -15,6 +15,10 @@ from django.utils.translation import gettext_lazy as _
 class Notification(models.Model):
     """One pending or delivered notice for one recipient.
 
+    A notice targets either an account (``recipient``) or one encrypted
+    emergency contact entry (``contact_entry``). Contact notices never store
+    the phone number: it is decrypted only when the worker delivers them.
+
     ``context`` holds display values only (hospital, reason code, timestamp):
     never a medical payload, never a file, never a password.
     """
@@ -29,6 +33,7 @@ class Notification(models.Model):
         """Events that notify a patient."""
 
         EMERGENCY_ACCESS = "emergency_access", _("Emergency access")
+        EMERGENCY_CONTACT = "emergency_contact", _("Emergency contact alert")
         DELETION_DECIDED = "deletion_decided", _("Account deletion decided")
 
     class Status(models.TextChoices):
@@ -43,6 +48,16 @@ class Notification(models.Model):
         on_delete=models.CASCADE,
         related_name="notifications",
         verbose_name=_("recipient"),
+        null=True,
+        blank=True,
+    )
+    contact_entry = models.ForeignKey(
+        "patients.MedicalEntry",
+        on_delete=models.CASCADE,
+        related_name="contact_notifications",
+        verbose_name=_("contact entry"),
+        null=True,
+        blank=True,
     )
     channel = models.CharField(
         _("channel"),

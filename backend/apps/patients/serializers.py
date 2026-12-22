@@ -12,6 +12,10 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from apps.notifications.sms import SmsInvalidNumber, normalize_phone
+from apps.patients.contacts import (
+    EmergencyContactError,
+    normalize_emergency_contact,
+)
 from apps.patients.models import MedicalEntry
 from apps.patients.services import read_entry
 
@@ -28,6 +32,20 @@ class MedicalEntryWriteSerializer(serializers.Serializer):
         if not isinstance(value, dict):
             raise serializers.ValidationError(_("The payload must be a JSON object."))
         return value
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Enforce the structured schema of emergency contacts."""
+        if (
+            attrs.get("entry_type") == MedicalEntry.EntryType.EMERGENCY_CONTACT
+            and attrs.get("payload") is not None
+        ):
+            try:
+                attrs["payload"] = normalize_emergency_contact(attrs["payload"])
+            except EmergencyContactError as exc:
+                raise serializers.ValidationError(
+                    {"payload": _("The emergency contact is invalid.")}
+                ) from exc
+        return attrs
 
 
 class MedicalEntryReadSerializer(serializers.Serializer):

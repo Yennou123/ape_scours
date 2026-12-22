@@ -425,7 +425,7 @@ def test_sms_body_is_bounded_for_long_display_values() -> None:
 
 
 def test_sms_renderer_refuses_unknown_kinds() -> None:
-    """Only emergency accesses render as SMS for now."""
+    """Only emergency notices render as SMS for now."""
     notification = Notification(
         kind=Notification.Kind.DELETION_DECIDED,
         channel=Notification.Channel.SMS,
@@ -434,3 +434,167 @@ def test_sms_renderer_refuses_unknown_kinds() -> None:
 
     with pytest.raises(ValueError, match="Unsupported SMS"):
         render_sms(notification)
+
+
+def add_contact(
+    patient: PatientProfile,
+    *,
+    name: str = "Fictitious Contact",
+    phone: str = "0698765432",
+    notify_sms: bool = True,
+    include_in_emergency: bool = True,
+):
+    """Store one structured emergency contact for the patient."""
+    from apps.patients.models import MedicalEntry
+    from apps.patients.services import add_entry
+
+    return add_entry(
+        patient,
+        MedicalEntry.EntryType.EMERGENCY_CONTACT,
+        {
+            "name": name,
+            "phone": phone,
+            "relationship": "neighbour",
+            "notify_sms": notify_sms,
+        },
+        include_in_emergency=include_in_emergency,
+    )
+
+
+def test_opted_in_contact_gets_one_sms_without_details(
+    doctor: DoctorProfile, sms_patient: PatientProfile, monkeypatch, caplog
+) -> None:
+    """A structured, included, opted-in contact is alerted once."""
+    entry = add_contact(sms_patient)
+
+    open_access(doctor, sms_patient)
+
+    contact_notices = Notification.objects.filter(kind=Notification.Kind.EMERGENCY_CONTACT)
+    assert contact_notices.count() == 1
+    notice = contact_notices.get()
+    assert notice.channel == Notification.Channel.SMS
+    assert notice.recipient is None
+    assert notice.contact_entry == entry
+    stored = str(notice.context)
+    assert "698765432" not in stored
+    assert "Fictitious Contact" not in stored
+    assert "neighbour" not in stored
+
+    sms_calls: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        "apps.notifications.services.send_sms",
+        lambda to, body: sms_calls.append((to, body)),
+    )
+
+    with caplog.at_level("WARNING"):
+        assert deliver_pending() == {"sent": 3, "failed": 0, "pending": 0}
+
+    assert sorted(to for to, _ in sms_calls) == [PHONE, "+212698765432"]
+    contact_body = next(body for to, body in sms_calls if to == "+212698765432")
+    assert "Fictitious Notification Hospital" in contact_body
+    assert "Fictitious Contact" not in contact_body
+    assert "698765432" not in contact_body
+    assert "fictitious justification" not in contact_body
+    assert len(contact_body) <= SMS_MAX_BODY_LENGTH
+    assert "698765432" not in caplog.text
+
+
+def test_contact_without_sms_consent_is_not_notified(
+    doctor: DoctorProfile, sms_patient: PatientProfile
+) -> None:
+    """A contact that did not opt in is never texted."""
+    add_contact(sms_patient, notify_sms=False)
+
+    open_access(doctor, sms_patient)
+
+    assert not Notification.objects.filter(kind=Notification.Kind.EMERGENCY_CONTACT).exists()
+
+
+def test_contact_excluded_from_the_sheet_is_not_notified(
+    doctor: DoctorProfile, sms_patient: PatientProfile
+) -> None:
+    """A contact removed from the emergency sheet stays out of the alert."""
+    add_contact(sms_patient, include_in_emergency=False)
+
+    open_access(doctor, sms_patient)
+
+    assert not Notification.objects.filter(kind=Notification.Kind.EMERGENCY_CONTACT).exists()
+
+
+def test_legacy_contact_payload_is_not_notified(
+    doctor: DoctorProfile, sms_patient: PatientProfile
+) -> None:
+    """A free-form legacy contact has no number to text."""
+    from apps.patients import crypto
+    from apps.patients.models import MedicalEntry
+    from apps.patients.services import add_entry, build_entry_aad
+
+    entry = add_entry(
+        sms_patient,
+        MedicalEntry.EntryType.EMERGENCY_CONTACT,
+        {
+            "name": "Fictitious Contact",
+            "phone": "0698765432",
+            "relationship": "",
+            "notify_sms": True,
+        },
+        include_in_emergency=True,
+    )
+    entry.payload = crypto.encrypt_json(
+        sms_patient.get_data_key(),
+        {"note": "fictitious legacy contact"},
+        aad=build_entry_aad(sms_patient, entry.uid),
+    )
+    entry.save(update_fields=["payload"])
+
+    open_access(doctor, sms_patient)
+
+    assert not Notification.objects.filter(kind=Notification.Kind.EMERGENCY_CONTACT).exists()
+
+
+def test_unreadable_contact_is_skipped_without_leaking(
+    doctor: DoctorProfile, sms_patient: PatientProfile, caplog
+) -> None:
+    """A corrupted contact ciphertext never blocks the access or logs data."""
+    entry = add_contact(sms_patient)
+    entry.payload = "v1:not-a-valid-ciphertext"
+    entry.save(update_fields=["payload"])
+
+    with caplog.at_level("WARNING"):
+        access = open_access(doctor, sms_patient)
+
+    assert access.pk is not None
+    assert not Notification.objects.filter(kind=Notification.Kind.EMERGENCY_CONTACT).exists()
+    assert "notification.contact_unreadable" in caplog.text
+    assert "698765432" not in caplog.text
+
+
+def test_contact_opt_out_before_delivery_prevents_the_sms(
+    doctor: DoctorProfile, sms_patient: PatientProfile, monkeypatch
+) -> None:
+    """Withdrawing consent between queueing and sending stops the SMS."""
+    from apps.patients.services import update_entry
+
+    entry = add_contact(sms_patient)
+    open_access(doctor, sms_patient)
+    update_entry(
+        entry,
+        {
+            "name": "Fictitious Contact",
+            "phone": "0698765432",
+            "relationship": "neighbour",
+            "notify_sms": False,
+        },
+    )
+    sms_calls: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        "apps.notifications.services.send_sms",
+        lambda to, body: sms_calls.append((to, body)),
+    )
+
+    assert deliver_pending() == {"sent": 2, "failed": 1, "pending": 0}
+
+    contact_notice = Notification.objects.get(kind=Notification.Kind.EMERGENCY_CONTACT)
+    assert contact_notice.status == Notification.Status.FAILED
+    assert contact_notice.last_error == ERROR_NO_ADDRESS
+    assert [to for to, _ in sms_calls] == [PHONE]

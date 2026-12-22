@@ -17,6 +17,7 @@ from django.utils import timezone
 
 from apps.audit.services import record_event
 from apps.patients import crypto
+from apps.patients.contacts import normalize_emergency_contact
 from apps.patients.models import EmergencyCard, MedicalEntry, PatientProfile
 
 if TYPE_CHECKING:
@@ -67,6 +68,8 @@ def add_entry(
         raise ValueError("A medical entry payload must be a dictionary.")
     if entry_type not in MedicalEntry.EntryType.values:
         raise ValueError("Unknown medical entry type.")
+    if entry_type == MedicalEntry.EntryType.EMERGENCY_CONTACT:
+        payload = normalize_emergency_contact(payload)
 
     entry = MedicalEntry(
         patient=profile,
@@ -136,6 +139,8 @@ def update_entry(entry: MedicalEntry, payload: dict[str, Any]) -> MedicalEntry:
     """
     if not isinstance(payload, dict):
         raise ValueError("A medical entry payload must be a dictionary.")
+    if entry.entry_type == MedicalEntry.EntryType.EMERGENCY_CONTACT:
+        payload = normalize_emergency_contact(payload)
 
     entry.payload = crypto.encrypt_json(
         entry.patient.get_data_key(),
