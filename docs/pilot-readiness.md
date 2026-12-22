@@ -1,6 +1,6 @@
 # Préparation du pilote — points ouverts
 
-Mise à jour : 20 décembre 2026.
+Mise à jour : 22 décembre 2026.
 
 Statut : prototype fonctionnel, **données fictives uniquement**. Ce document
 liste les points qui ne peuvent pas être entièrement clos dans le dépôt et la
@@ -71,7 +71,9 @@ détecté et refusé, et un démon configuré mais injoignable provoque un refus
 
 ## 1 bis. SMS transactionnels (PAT-09)
 
-**Statut : transport prêt et testé, désactivé par défaut.**
+**Statut : collecte, vérification, outbox email/SMS et alertes aux contacts
+d’urgence implémentées et testées ; envoi désactivé par défaut tant que
+`SMS_PROVIDER` est vide.**
 
 - Client : `backend/apps/notifications/sms.py`, bibliothèque standard uniquement.
 - Fournisseurs configurables par `SMS_PROVIDER` :
@@ -81,17 +83,56 @@ détecté et refusé, et un démon configuré mais injoignable provoque un refus
     (HTTPS obligatoire), `SMS_API_KEY` (jeton Bearer), `SMS_SENDER`. Corps
     envoyé : `{"to": "+212...", "sender": "...", "text": "..."}`.
 - Numéros normalisés en E.164 (`06 12 34 56 78` → `+212612345678`).
-- `SMS_PROVIDER` vide désactive l’envoi (`SmsNotConfigured`). Les logs ne
-  contiennent jamais le numéro, le texte ni les secrets.
+- `SMS_PROVIDER` vide désactive l’envoi (`SmsNotConfigured`) ; côté patient,
+  `POST /api/patient/phone/request-code/` répond alors 503 générique. Les logs
+  ne contiennent jamais le numéro, le texte ni les secrets.
 - Tests : `backend/apps/notifications/tests/test_sms.py`.
+
+### Numéro du patient
+
+- `PatientProfile` stocke le numéro chiffré AES-256-GCM avec la clé de données
+  du patient (AAD dédiée), la date de vérification et l’opt-in SMS.
+- Vérification par code OTP à 6 chiffres, valable 10 minutes, 5 essais maximum,
+  renvoi limité (throttles `phone_otp_request` et `phone_otp_verify`), code
+  haché Argon2 et challenge en base.
+- `GET /api/patient/phone/` renvoie un statut masqué (jamais le numéro complet) ;
+  `POST /api/patient/phone/request-code/` et `POST /api/patient/phone/verify/`
+  gèrent la vérification ; `POST /api/patient/phone/notifications/` active ou
+  désactive l’opt-in, désactivé par défaut. Un changement de numéro coupe
+  l’opt-in existant.
+- Tests : `backend/apps/patients/tests/test_phone.py` et `test_phone_api.py`.
+
+### Outbox et contacts d’urgence
+
+- `Notification` porte un canal `email` ou `sms`. `manage.py send_notifications`
+  route chaque notice vers SMTP ou vers le transport SMS, avec 5 tentatives
+  maximum par notice ; `no_address` et `transport_error` sont les seules
+  erreurs stockées, sans adresse ni détail fournisseur.
+- Un accès d’urgence crée toujours l’email au patient. Il crée en plus :
+  - un SMS au patient si son numéro est vérifié **et** l’opt-in actif ;
+  - un SMS à chaque contact d’urgence structuré inclus dans la fiche d’urgence
+    dont le champ `notify_sms` vaut `true`.
+- Les contacts d’urgence sont des entrées chiffrées `emergency_contact` au
+  format fixe `{name, phone, relationship, notify_sms}` (téléphone en E.164).
+  Les anciennes entrées au format libre restent lisibles mais ne déclenchent
+  jamais de SMS.
+- L’opt-in est relu au moment de l’envoi : un contact ou un patient qui retire
+  son accord avant l’envoi ne reçoit rien. Le contexte de notification ne
+  contient que l’hôpital, le code de motif et l’horodatage, jamais de donnée
+  médicale, de nom de contact ni de numéro.
+- Tests : `backend/apps/patients/tests/test_contacts.py` et
+  `backend/apps/notifications/tests/test_notifications.py`.
 
 ### Prérequis avant activation
 
-Le modèle actuel ne contient encore aucun numéro de téléphone : ni sur le
-compte patient, ni sous forme de contact d’urgence structuré (les contacts
-sont des entrées médicales chiffrées au format libre). Il reste donc à décider
-et implémenter la collecte/vérification du numéro patient et/ou des contacts
-d’urgence, puis à brancher l’outbox SMS dessus. Aucun schéma n’a été inventé.
+- Choisir le fournisseur SMS et renseigner `SMS_PROVIDER` et ses variables.
+- Vérifier l’expéditeur (`SMS_SENDER`) auprès de l’opérateur et tester un envoi
+  réel vers un numéro de recette fictif.
+- Vérifier la file `notifications` en production : elle exécute
+  `send_notifications` toutes les 60 s ; sans elle, emails et SMS restent en
+  attente.
+- Faire valider le texte des SMS (français, arabe à ajouter) et le coût par
+  message (corps borné à 480 caractères).
 
 ## 1 ter. Sauvegardes chiffrées et restauration
 
@@ -198,3 +239,16 @@ Les sujets suivants restent nécessaires avant un pilote réel et ne peuvent pas
 - processus humain de vérification des hôpitaux ;
 - revue juridique et désignation d’un DPO ;
 - audit de sécurité externe avant toute donnée médicale réelle.
+
+## 6. Alerte de dépendance en cours
+
+Au 22 décembre 2026, `pip-audit` signale `CVE-2026-137940`
+(`GHSA-rr9w-vmjp-9cg9`) dans `pillow 13.0.0`, dépendance transitive de
+`reportlab`. Aucune version corrigée n’est publiée à cette date.
+
+- L’application n’importe pas `pillow` directement et n’utilise pas
+  `ImageMath` ; la génération PDF passe par `reportlab`.
+- À surveiller : mettre à jour `pillow` dès qu’une version corrigée sort et
+  relancer `pip-audit` avant le pilote.
+- Ne pas ajouter de nouvelle dépendance ni de nouveau usage d’images non
+  fiables en attendant.

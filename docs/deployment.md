@@ -127,6 +127,9 @@ docker compose -f docker-compose.prod.yml logs -f frontend
    (refusé) : confirme que ClamAV est joignable.
 6. Accès d’urgence simulé entre un médecin fictif et un patient fictif :
    journal d’audit, notification email et tableau de bord hôpital.
+   Si le SMS est activé : numéro patient vérifié par OTP, opt-in activé, puis
+   SMS patient reçu ; ajouter un contact d’urgence avec alerte SMS, rejouer
+   l’accès d’urgence et vérifier le SMS au contact.
 7. Lancer une sauvegarde et une restauration de test (section 7).
 
 ## 7. Sauvegardes et restauration
@@ -158,11 +161,16 @@ données maximale 24 h, rétablissement sous 4 h.
 
 ## 8. SMS (optionnel)
 
-Le transport SMS est prêt mais aucun numéro n’est encore collecté par
-l’application ; voir la section SMS de `docs/pilot-readiness.md` avant
-d’activer `SMS_PROVIDER`. Une fois le branchement décidé, renseigner
-`SMS_PROVIDER` et les variables associées (`SMS_API_URL`, `SMS_ACCOUNT_SID`,
-`SMS_API_KEY`, `SMS_API_SECRET`, `SMS_SENDER`).
+Le numéro du patient se vérifie par OTP dans l’onglet « Notifications SMS »
+du tableau de bord patient ; l’opt-in SMS est désactivé par défaut. Les
+contacts d’urgence structurés peuvent recevoir une alerte SMS s’ils sont
+inclus dans la fiche d’urgence et que `notify_sms` est coché. Le service
+`notifications` envoie les emails et les SMS en attente toutes les 60 s.
+
+Pour activer l’envoi, renseigner `SMS_PROVIDER` et les variables associées
+(`SMS_API_URL`, `SMS_ACCOUNT_SID`, `SMS_API_KEY`, `SMS_API_SECRET`,
+`SMS_SENDER`), puis tester avec un numéro de recette. Détails et prérequis :
+section SMS de `docs/pilot-readiness.md`.
 
 ## 9. Mise à jour
 
@@ -180,8 +188,8 @@ Sauvegarder avant toute mise à jour structurante.
 - Confirmer pays, hébergeur, localisation des données et cadre légal.
 - Configurer SPF, DKIM et DMARC pour le domaine expéditeur ; tester la
   délivrabilité vers les principales messageries.
-- Décider la collecte et la vérification des numéros de téléphone/contacts
-  d’urgence, puis brancher l’outbox SMS.
+- Si le SMS est activé : choisir le fournisseur, renseigner `SMS_PROVIDER`,
+  vérifier l’expéditeur et tester un envoi réel de recette.
 - Réaliser et chronométrer un exercice de restauration complet.
 - Vérifier une passkey sur Android et iPhone physiques.
 - Prévoir le durcissement de l’accès à `/admin/*` (liste d’autorisation ou
