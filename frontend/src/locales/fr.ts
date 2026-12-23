@@ -164,6 +164,8 @@ const fr = {
     "Régénérer invalide immédiatement l'ancienne carte. Continuer ?",
   "patient.card.regenerated": "Carte régénérée : l'ancienne est invalide.",
   "patient.card.print": "Imprimer la carte",
+  "patient.card.downloadPdf": "Télécharger la carte (PDF)",
+  "patient.card.pdfDownloaded": "Carte téléchargée.",
   "patient.documents.title": "Documents chiffrés",
   "patient.documents.hint":
     "PDF, JPEG ou PNG, 10 Mo maximum. Chiffrés et exclus de la fiche d'urgence.",

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import QRCode from "qrcode";
 
-import { api } from "../../api/client";
+import { api, downloadFile } from "../../api/client";
 import { errorMessage } from "../../api/errors";
 
 interface EmergencyCard {
@@ -47,6 +47,20 @@ export default function CardTab() {
     };
   }, [card]);
 
+  const downloadPdf = async () => {
+    setError(null);
+    setMessage(null);
+    try {
+      await downloadFile(
+        "/api/patient/emergency-card/pdf/",
+        "ape-scours-emergency-card.pdf",
+      );
+      setMessage(t("patient.card.pdfDownloaded"));
+    } catch (caught) {
+      setError(errorMessage(caught, t));
+    }
+  };
+
   const regenerate = async () => {
     if (!window.confirm(t("patient.card.regenerateConfirm"))) {
       return;
@@ -87,7 +101,10 @@ export default function CardTab() {
               <input readOnly className="mono" value={card.token} />
             </label>
             <div className="row">
-              <button type="button" onClick={() => window.print()}>
+              <button type="button" onClick={() => void downloadPdf()}>
+                {t("patient.card.downloadPdf")}
+              </button>
+              <button type="button" className="secondary" onClick={() => window.print()}>
                 {t("patient.card.print")}
               </button>
               <button type="button" className="secondary" onClick={() => void regenerate()}>

@@ -152,6 +152,24 @@ msgstr ""
 "الخروج من جميع الأجهزة وإصدار رموز استعادة جديدة. إذا لم تقم بذلك، فاتصل "
 "بمكتب الدعم فورًا."
 
+msgid "APE-scours emergency card"
+msgstr "بطاقة الطوارئ APE-scours"
+
+msgid "This card contains no medical data."
+msgstr "لا تحتوي هذه البطاقة على أي بيانات طبية."
+
+msgid "Card identifier"
+msgstr "معرّف البطاقة"
+
+msgid ""
+"In an emergency, an authorised doctor scans this QR code or enters the "
+"identifier above to open your emergency sheet. Regenerating the card "
+"immediately invalidates this document."
+msgstr ""
+"في حالة الطوارئ، يقوم الطبيب المصرّح له بمسح رمز QR هذا أو بإدخال المعرّف "
+"أعلاه لفتح بطاقة الطوارئ الخاصة بك. إعادة توليد البطاقة تلغي هذا المستند "
+"فورًا."
+
 msgid "Patient unconscious"
 msgstr "المريض فاقد الوعي"
 

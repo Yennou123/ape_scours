@@ -165,6 +165,24 @@ msgstr ""
 "de récupération ont été émis. Si vous n'êtes pas à l'origine de cette "
 "action, contactez immédiatement le support."
 
+msgid "APE-scours emergency card"
+msgstr "Carte d'urgence APE-scours"
+
+msgid "This card contains no medical data."
+msgstr "Cette carte ne contient aucune donnée médicale."
+
+msgid "Card identifier"
+msgstr "Identifiant de la carte"
+
+msgid ""
+"In an emergency, an authorised doctor scans this QR code or enters the "
+"identifier above to open your emergency sheet. Regenerating the card "
+"immediately invalidates this document."
+msgstr ""
+"En cas d'urgence, un médecin habilité scanne ce QR code ou saisit "
+"l'identifiant ci-dessus pour ouvrir votre fiche d'urgence. La régénération "
+"de la carte invalide immédiatement ce document."
+
 msgid "Patient unconscious"
 msgstr "Patient inconscient"
 

@@ -1,8 +1,9 @@
-"""Printable PDF export of one patient's record (PAT-05).
+"""Printable PDF documents for patients (PAT-05 record export, PAT-08 card).
 
-The PDF is a copy for the patient only. It decrypts the medical entries on
-demand and lists documents by metadata: it never contains credentials,
-hashes, wrapped keys, card tokens or document contents.
+The record export is a copy for the patient only. It decrypts the medical
+entries on demand and lists documents by metadata: it never contains
+credentials, hashes, wrapped keys, card tokens or document contents.
+The emergency card PDF carries only the opaque card token and its QR code.
 """
 
 from __future__ import annotations
@@ -18,8 +19,10 @@ import arabic_reshaper
 from bidi.algorithm import get_display
 from django.utils import timezone, translation
 from django.utils.translation import gettext
+from reportlab.graphics.barcode.qr import QrCodeWidget
+from reportlab.graphics.shapes import Drawing
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_RIGHT
+from reportlab.lib.enums import TA_CENTER, TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
@@ -48,6 +51,9 @@ GRID = colors.HexColor("#B8C2CC")
 FONT_DIR = Path(__file__).resolve().parents[2] / "assets" / "fonts"
 ARABIC_REGULAR = "Amiri"
 ARABIC_BOLD = "Amiri-Bold"
+
+#: Side of the vector QR code printed on the emergency card.
+CARD_QR_SIZE = 50 * mm
 
 
 def _register_arabic_fonts() -> None:
@@ -160,6 +166,14 @@ def _styles(rtl: bool) -> dict[str, ParagraphStyle]:
             fontSize=8.5,
             leading=11,
             textColor=colors.HexColor("#555555"),
+        ),
+        "token": ParagraphStyle(
+            "ApeCardToken",
+            parent=base["Normal"],
+            fontName="Courier-Bold",
+            fontSize=10,
+            leading=14,
+            alignment=TA_CENTER,
         ),
     }
 
@@ -395,6 +409,81 @@ def _footer(canvas, document, rtl: bool = False) -> None:
         canvas.drawString(MARGIN, 10 * mm, generated)
         canvas.drawRightString(A4[0] - MARGIN, 10 * mm, page)
     canvas.restoreState()
+
+
+def _qr_drawing(value: str, size: float) -> Drawing:
+    """Render one value as a vector QR code, without any raster image."""
+    widget = QrCodeWidget(value)
+    x1, y1, x2, y2 = widget.getBounds()
+    width = x2 - x1
+    height = y2 - y1
+    drawing = Drawing(size, size, transform=[size / width, 0, 0, size / height, 0, 0])
+    drawing.add(widget)
+    return drawing
+
+
+def build_emergency_card_pdf(card) -> bytes:
+    """Build the printable emergency card: QR code and opaque identifier only."""
+    language = language_for(card.patient.user)
+    rtl = language == "ar"
+    if rtl:
+        _register_arabic_fonts()
+
+    with translation.override(language):
+        buffer = BytesIO()
+        document = SimpleDocTemplate(
+            buffer,
+            pagesize=A4,
+            leftMargin=MARGIN,
+            rightMargin=MARGIN,
+            topMargin=MARGIN,
+            bottomMargin=MARGIN,
+            title=gettext("APE-scours emergency card"),
+            author="APE-scours",
+            pageCompression=0,
+        )
+        styles = _styles(rtl)
+        content: list[Any] = [
+            Paragraph(
+                _markup(gettext("APE-scours emergency card"), rtl),
+                styles["title"],
+            ),
+            Paragraph(
+                _markup(gettext("This card contains no medical data."), rtl),
+                styles["subtitle"],
+            ),
+            _qr_drawing(card.token, CARD_QR_SIZE),
+            Spacer(1, 6),
+            Paragraph(_markup(gettext("Card identifier"), rtl), styles["cell_bold"]),
+            Paragraph(escape(card.token), styles["token"]),
+            Spacer(1, 8),
+            Paragraph(
+                _markup(
+                    gettext(
+                        "In an emergency, an authorised doctor scans this QR code or "
+                        "enters the identifier above to open your emergency sheet. "
+                        "Regenerating the card immediately invalidates this document."
+                    ),
+                    rtl,
+                ),
+                styles["body"],
+            ),
+        ]
+        card_table = Table([[content]], colWidths=[115 * mm], hAlign="CENTER")
+        card_table.setStyle(
+            TableStyle(
+                [
+                    ("BOX", (0, 0), (-1, -1), 1.0, GRID),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 12),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+                    ("TOPPADDING", (0, 0), (-1, -1), 14),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 14),
+                ]
+            )
+        )
+        document.build([Spacer(1, 20 * mm), card_table])
+        return buffer.getvalue()
 
 
 def build_patient_pdf(profile) -> bytes:

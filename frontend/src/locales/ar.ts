@@ -164,6 +164,8 @@ const ar: Record<TranslationKey, string> = {
     "إعادة التوليد تلغي البطاقة القديمة فوراً. المتابعة؟",
   "patient.card.regenerated": "أُعيد توليد البطاقة: القديمة باطلة.",
   "patient.card.print": "طباعة البطاقة",
+  "patient.card.downloadPdf": "تنزيل البطاقة (PDF)",
+  "patient.card.pdfDownloaded": "تم تنزيل البطاقة.",
   "patient.documents.title": "الوثائق المشفّرة",
   "patient.documents.hint":
     "PDF أو JPEG أو PNG، بحد أقصى 10 ميغابايت. مشفّرة ومستبعدة من بطاقة الطوارئ.",

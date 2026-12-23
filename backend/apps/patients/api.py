@@ -24,7 +24,7 @@ from apps.audit.api import record_access
 from apps.patients.contacts import EmergencyContactError
 from apps.patients.export import export_patient_data
 from apps.patients.models import MedicalEntry
-from apps.patients.pdf import build_patient_pdf
+from apps.patients.pdf import build_emergency_card_pdf, build_patient_pdf
 from apps.patients.phone import (
     PhoneVerificationError,
     PhoneVerificationUnavailable,
@@ -65,6 +65,7 @@ ACTION_UPDATE = "patient.entry.update"
 ACTION_DELETE = "patient.entry.delete"
 ACTION_DENIED = "patient.entry.denied"
 ACTION_CARD_READ = "patient.card.read"
+ACTION_CARD_PDF = "patient.card.pdf"
 
 
 class PatientEntryListCreateView(APIView):
@@ -186,6 +187,26 @@ class PatientEmergencyCardView(APIView):
         profile = get_or_create_profile(request.user)
         card = regenerate_card(profile)
         return Response(EmergencyCardSerializer(card).data)
+
+
+class PatientEmergencyCardPdfView(APIView):
+    """Download the caller's emergency card as a printable PDF (PAT-08)."""
+
+    permission_classes = [IsPatient]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "patient_export"
+
+    def get(self, request: Request) -> HttpResponse:
+        """Journal the card download, then render the QR code and identifier."""
+        record_access(request.user, ACTION_CARD_PDF, target_type="emergency_card")
+
+        profile = get_or_create_profile(request.user)
+        card = get_or_create_card(profile)
+        response = HttpResponse(build_emergency_card_pdf(card), content_type="application/pdf")
+        response["Content-Disposition"] = 'attachment; filename="ape-scours-emergency-card.pdf"'
+        response["Cache-Control"] = "no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
 
 
 class PatientPhoneView(APIView):

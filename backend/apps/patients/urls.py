@@ -5,6 +5,7 @@ from __future__ import annotations
 from django.urls import path
 
 from apps.patients.api import (
+    PatientEmergencyCardPdfView,
     PatientEmergencyCardView,
     PatientEntryDetailView,
     PatientEntryListCreateView,
@@ -29,6 +30,11 @@ urlpatterns = [
         "patient/emergency-card/",
         PatientEmergencyCardView.as_view(),
         name="patient-emergency-card",
+    ),
+    path(
+        "patient/emergency-card/pdf/",
+        PatientEmergencyCardPdfView.as_view(),
+        name="patient-emergency-card-pdf",
     ),
     path(
         "patient/secret-code/",

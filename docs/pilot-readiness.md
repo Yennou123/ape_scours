@@ -158,6 +158,12 @@ d’urgence implémentées et testées ; envoi désactivé par défaut tant que
   ou `ar`). En arabe, le texte est façonné et ordonné de droite à gauche
   (`arabic-reshaper` et `python-bidi`) avec la police Amiri embarquée dans
   `backend/assets/fonts` (licence OFL) ; les tableaux sont inversés.
+- La carte d’urgence est téléchargeable en PDF localisé
+  (`GET /api/patient/emergency-card/pdf/`, PAT-08) : QR code vectoriel
+  (`reportlab.graphics.barcode.qr`, sans dépendance supplémentaire) et
+  identifiant opaque uniquement, sans aucune donnée médicale. L’audit
+  `patient.card.pdf` précède la génération ; régénérer la carte invalide
+  l’ancien PDF.
 
 ## 1 ter. Sauvegardes chiffrées et restauration
 
