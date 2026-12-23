@@ -264,3 +264,131 @@ msgstr "مستند غير مدعوم أو فارغ أو كبير جداً."
 
 msgid "Verify a phone number first."
 msgstr "تحقّق من رقم هاتف أولاً."
+
+msgid "APE-scours medical record"
+msgstr "السجل الطبي APE-scours"
+
+msgid "APE-scours record - generated on %(date)s"
+msgstr "سجل APE-scours - تم الإنشاء في %(date)s"
+
+msgid "Account"
+msgstr "الحساب"
+
+msgid "Added on"
+msgstr "أُضيف في"
+
+msgid "Consented shares"
+msgstr "المشاركات المصرّح بها"
+
+msgid ""
+"Created on %(created)s, updated on %(updated)s. %(validation)s %(status)s."
+msgstr ""
+"أُنشئ في %(created)s، وحُدّث في %(updated)s. %(validation)s %(status)s."
+
+msgid "Declared by the patient."
+msgstr "مُعلن من قبل المريض."
+
+msgid "Detail"
+msgstr "التفصيل"
+
+msgid "Doctor"
+msgstr "الطبيب"
+
+msgid "Documents"
+msgstr "المستندات"
+
+msgid "Email"
+msgstr "البريد الإلكتروني"
+
+msgid "Emergency accesses"
+msgstr "الوصولات الطارئة"
+
+msgid "Ended on"
+msgstr "انتهى في"
+
+msgid "Expires on"
+msgstr "ينتهي في"
+
+msgid "Exported on %(date)s"
+msgstr "صُدّر في %(date)s"
+
+msgid "Hospital"
+msgstr "المستشفى"
+
+msgid "Included in the emergency sheet"
+msgstr "مُدرج في بطاقة الطوارئ"
+
+msgid "Medical entries"
+msgstr "المدخلات الطبية"
+
+msgid "Member since"
+msgstr "عضو منذ"
+
+msgid "Name"
+msgstr "الاسم"
+
+msgid "No detail recorded."
+msgstr "لم يُسجّل أي تفصيل."
+
+msgid "No document is stored."
+msgstr "لا يوجد مستند مخزّن."
+
+msgid "No emergency access was opened."
+msgstr "لم يُفتح أي وصول طارئ."
+
+msgid "No entry is recorded."
+msgstr "لم تُسجّل أي مدخلة."
+
+msgid "No share was granted."
+msgstr "لم تُمنح أي مشاركة."
+
+msgid "Not included in the emergency sheet"
+msgstr "غير مُدرج في بطاقة الطوارئ"
+
+msgid "Page %(page)s"
+msgstr "صفحة %(page)s"
+
+msgid "Reason"
+msgstr "السبب"
+
+msgid "Scope"
+msgstr "النطاق"
+
+msgid "Size"
+msgstr "الحجم"
+
+msgid "Started on"
+msgstr "بدأ في"
+
+msgid "Type"
+msgstr "النوع"
+
+msgid "Username"
+msgstr "اسم المستخدم"
+
+msgid "Validated by %(doctor)s (%(hospital)s) on %(date)s."
+msgstr "تم التحقق منه بواسطة %(doctor)s (%(hospital)s) بتاريخ %(date)s."
+
+msgid "Blood group"
+msgstr "فصيلة الدم"
+
+msgid "Allergy"
+msgstr "الحساسية"
+
+msgid "Chronic condition"
+msgstr "مرض مزمن"
+
+msgid "Ongoing medication"
+msgstr "دواء مستمر"
+
+msgid "Medical history"
+msgstr "التاريخ الطبي"
+
+msgid "Emergency contact"
+msgstr "جهة اتصال طارئة"
+
+msgid "Read only"
+msgstr "قراءة فقط"
+
+msgid "Read and write"
+msgstr "قراءة وكتابة"

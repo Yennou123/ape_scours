@@ -229,3 +229,77 @@ def test_only_patients_can_export_pdf(client) -> None:
 
     client.logout()
     assert client.get(reverse(EXPORT_URL)).status_code in {401, 403}
+
+
+def test_pdf_export_keeps_french_layout_by_default(auth_client) -> None:
+    """A French account receives the Latin-font PDF."""
+    body = auth_client.get(reverse(EXPORT_URL)).content
+
+    assert b"Helvetica" in body
+    assert b"Amiri" not in body
+
+
+def test_pdf_export_renders_arabic_with_shaped_font(auth_client, patient, profile) -> None:
+    """An Arabic account receives a PDF with shaped text and the Arabic font."""
+    patient.language = User.Language.ARABIC
+    patient.save(update_fields=["language"])
+    add_entry(
+        profile,
+        "allergy",
+        {"substance": "حساسية تجريبية", "severity": "mild"},
+        include_in_emergency=True,
+    )
+    store_document(
+        profile,
+        SimpleUploadedFile("record.pdf", PDF, content_type="application/pdf"),
+    )
+    create_share_grant(profile, scope="read_write")
+    hospital = Hospital.objects.create(
+        name="Fictitious Arabic Hospital",
+        status=Hospital.Status.ACTIVE,
+    )
+    doctor = DoctorProfile.objects.create(
+        user=User.objects.create_user(
+            username="fictitious-pdf-arabic-doctor",
+            password=PASSWORD,
+            role=User.Role.DOCTOR,
+        ),
+        hospital=hospital,
+    )
+    create_emergency_access(
+        doctor,
+        profile,
+        reason=EmergencyAccess.Reason.UNCONSCIOUS,
+        comment="fictitious justification",
+    )
+
+    response = auth_client.get(reverse(EXPORT_URL), HTTP_ACCEPT_LANGUAGE="fr")
+
+    assert response.status_code == 200
+    assert response.content.startswith(b"%PDF")
+    assert b"Amiri" in response.content
+
+
+def test_arabic_text_is_shaped_for_the_pdf() -> None:
+    """Arabic glyphs are reshaped and reordered, and markup stays escaped."""
+    from apps.patients.pdf import _markup, _shape
+
+    shaped = _shape("سلام", True)
+    assert shaped != "سلام"
+    assert all("\ufe70" <= char <= "\ufeff" for char in shaped)
+    assert _shape("fictitious", False) == "fictitious"
+    assert "<" not in _markup("<b>سلام</b>", True)
+    assert _markup("<b>", False) == "&lt;b&gt;"
+
+
+def test_pdf_labels_are_translated_in_french_and_arabic() -> None:
+    """Every PDF label resolves in both catalogs."""
+    from django.utils import translation
+    from django.utils.translation import gettext
+
+    with translation.override("fr"):
+        assert gettext("APE-scours medical record") == "Dossier médical APE-scours"
+        assert gettext("Blood group") == "Groupe sanguin"
+    with translation.override("ar"):
+        assert gettext("APE-scours medical record") == "السجل الطبي APE-scours"
+        assert gettext("Blood group") == "فصيلة الدم"

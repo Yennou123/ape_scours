@@ -272,3 +272,131 @@ msgstr "Document non pris en charge, vide ou trop volumineux."
 
 msgid "Verify a phone number first."
 msgstr "Vérifiez d'abord un numéro de téléphone."
+
+msgid "APE-scours medical record"
+msgstr "Dossier médical APE-scours"
+
+msgid "APE-scours record - generated on %(date)s"
+msgstr "Dossier APE-scours - généré le %(date)s"
+
+msgid "Account"
+msgstr "Compte"
+
+msgid "Added on"
+msgstr "Ajouté le"
+
+msgid "Consented shares"
+msgstr "Partages consentis"
+
+msgid ""
+"Created on %(created)s, updated on %(updated)s. %(validation)s %(status)s."
+msgstr ""
+"Créé le %(created)s, mis à jour le %(updated)s. %(validation)s %(status)s."
+
+msgid "Declared by the patient."
+msgstr "Déclaré par le patient."
+
+msgid "Detail"
+msgstr "Détail"
+
+msgid "Doctor"
+msgstr "Médecin"
+
+msgid "Documents"
+msgstr "Documents"
+
+msgid "Email"
+msgstr "Email"
+
+msgid "Emergency accesses"
+msgstr "Accès d'urgence"
+
+msgid "Ended on"
+msgstr "Terminé le"
+
+msgid "Expires on"
+msgstr "Expire le"
+
+msgid "Exported on %(date)s"
+msgstr "Exporté le %(date)s"
+
+msgid "Hospital"
+msgstr "Hôpital"
+
+msgid "Included in the emergency sheet"
+msgstr "Inclus dans la fiche d'urgence"
+
+msgid "Medical entries"
+msgstr "Entrées médicales"
+
+msgid "Member since"
+msgstr "Membre depuis"
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "No detail recorded."
+msgstr "Aucun détail enregistré."
+
+msgid "No document is stored."
+msgstr "Aucun document n'est stocké."
+
+msgid "No emergency access was opened."
+msgstr "Aucun accès d'urgence n'a été ouvert."
+
+msgid "No entry is recorded."
+msgstr "Aucune entrée n'est enregistrée."
+
+msgid "No share was granted."
+msgstr "Aucun partage n'a été accordé."
+
+msgid "Not included in the emergency sheet"
+msgstr "Non inclus dans la fiche d'urgence"
+
+msgid "Page %(page)s"
+msgstr "Page %(page)s"
+
+msgid "Reason"
+msgstr "Motif"
+
+msgid "Scope"
+msgstr "Portée"
+
+msgid "Size"
+msgstr "Taille"
+
+msgid "Started on"
+msgstr "Débuté le"
+
+msgid "Type"
+msgstr "Type"
+
+msgid "Username"
+msgstr "Nom d'utilisateur"
+
+msgid "Validated by %(doctor)s (%(hospital)s) on %(date)s."
+msgstr "Validé par %(doctor)s (%(hospital)s) le %(date)s."
+
+msgid "Blood group"
+msgstr "Groupe sanguin"
+
+msgid "Allergy"
+msgstr "Allergie"
+
+msgid "Chronic condition"
+msgstr "Pathologie chronique"
+
+msgid "Ongoing medication"
+msgstr "Traitement en cours"
+
+msgid "Medical history"
+msgstr "Antécédents médicaux"
+
+msgid "Emergency contact"
+msgstr "Contact d'urgence"
+
+msgid "Read only"
+msgstr "Lecture seule"
+
+msgid "Read and write"
+msgstr "Lecture et écriture"

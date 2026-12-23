@@ -150,7 +150,10 @@ d’urgence implémentées et testées ; envoi désactivé par défaut tant que
 - Les catalogues sont dans `backend/locale/fr` et `backend/locale/ar`
   (`.po` et `.mo` commités). `backend/scripts/compile_messages.py` les compile
   sans dépendre de GNU gettext ; l’image Docker et la CI l’exécutent.
-- Libellés encore non traduits côté backend : l’export PDF.
+- L’export PDF du dossier patient est rendu dans la langue du compte (`fr`
+  ou `ar`). En arabe, le texte est façonné et ordonné de droite à gauche
+  (`arabic-reshaper` et `python-bidi`) avec la police Amiri embarquée dans
+  `backend/assets/fonts` (licence OFL) ; les tableaux sont inversés.
 
 ## 1 ter. Sauvegardes chiffrées et restauration
 

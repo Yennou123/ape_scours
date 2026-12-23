@@ -8,16 +8,23 @@ hashes, wrapped keys, card tokens or document contents.
 from __future__ import annotations
 
 import json
+from functools import partial
 from io import BytesIO
+from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
 
-from django.utils import timezone
+import arabic_reshaper
+from bidi.algorithm import get_display
+from django.utils import timezone, translation
 from django.utils.translation import gettext
 from reportlab.lib import colors
+from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
     PageBreak,
     Paragraph,
@@ -27,6 +34,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from apps.accounts.language import language_for
 from apps.patients.models import MedicalEntry
 from apps.patients.services import read_entry
 
@@ -35,6 +43,35 @@ MARGIN = 18 * mm
 
 #: Grid used by every data table of the document.
 GRID = colors.HexColor("#B8C2CC")
+
+#: Bundled font used for Arabic, with its font family names.
+FONT_DIR = Path(__file__).resolve().parents[2] / "assets" / "fonts"
+ARABIC_REGULAR = "Amiri"
+ARABIC_BOLD = "Amiri-Bold"
+
+
+def _register_arabic_fonts() -> None:
+    """Register the bundled Arabic font once per process."""
+    registered = set(pdfmetrics.getRegisteredFontNames())
+    fonts = {
+        ARABIC_REGULAR: "Amiri-Regular.ttf",
+        ARABIC_BOLD: "Amiri-Bold.ttf",
+    }
+    for name, filename in fonts.items():
+        if name not in registered:
+            pdfmetrics.registerFont(TTFont(name, str(FONT_DIR / filename)))
+
+
+def _shape(text: str, rtl: bool) -> str:
+    """Return text in visual order, shaping Arabic letters when needed."""
+    if not rtl:
+        return text
+    return get_display(arabic_reshaper.reshape(text), base_dir="R")
+
+
+def _markup(text: str, rtl: bool) -> str:
+    """Shape and escape a value for ReportLab paragraph markup."""
+    return escape(_shape(text, rtl))
 
 
 def _format(value: Any) -> str:
@@ -48,62 +85,78 @@ def _format(value: Any) -> str:
     return str(value)
 
 
-def _styles() -> dict[str, ParagraphStyle]:
+def _styles(rtl: bool) -> dict[str, ParagraphStyle]:
     """Build the paragraph styles used across the document."""
     base = getSampleStyleSheet()
+    regular = ARABIC_REGULAR if rtl else "Helvetica"
+    bold = ARABIC_BOLD if rtl else "Helvetica-Bold"
+
+    def style(name: str, parent: str, font: str, **options: Any) -> ParagraphStyle:
+        """Create one style with the font matching the document language."""
+        if rtl:
+            options["alignment"] = TA_RIGHT
+        return ParagraphStyle(name, parent=base[parent], fontName=font, **options)
+
     return {
-        "title": ParagraphStyle(
+        "title": style(
             "ApeTitle",
-            parent=base["Title"],
+            "Title",
+            bold,
             fontSize=18,
             leading=22,
             spaceAfter=4,
         ),
-        "subtitle": ParagraphStyle(
+        "subtitle": style(
             "ApeSubtitle",
-            parent=base["Normal"],
+            "Normal",
+            regular,
             fontSize=9,
             textColor=colors.HexColor("#555555"),
             spaceAfter=14,
         ),
-        "heading": ParagraphStyle(
+        "heading": style(
             "ApeHeading",
-            parent=base["Heading2"],
+            "Heading2",
+            bold,
             fontSize=13,
             leading=16,
             spaceBefore=10,
             spaceAfter=6,
         ),
-        "entry": ParagraphStyle(
+        "entry": style(
             "ApeEntry",
-            parent=base["Heading3"],
+            "Heading3",
+            bold,
             fontSize=11,
             leading=14,
             spaceBefore=8,
             spaceAfter=3,
         ),
-        "body": ParagraphStyle(
+        "body": style(
             "ApeBody",
-            parent=base["Normal"],
+            "Normal",
+            regular,
             fontSize=9,
             leading=12,
         ),
-        "cell": ParagraphStyle(
+        "cell": style(
             "ApeCell",
-            parent=base["Normal"],
+            "Normal",
+            regular,
             fontSize=8.5,
             leading=11,
         ),
-        "cell_bold": ParagraphStyle(
+        "cell_bold": style(
             "ApeCellBold",
-            parent=base["Normal"],
-            fontName="Helvetica-Bold",
+            "Normal",
+            bold,
             fontSize=8.5,
             leading=11,
         ),
-        "muted": ParagraphStyle(
+        "muted": style(
             "ApeMuted",
-            parent=base["Normal"],
+            "Normal",
+            regular,
             fontSize=8.5,
             leading=11,
             textColor=colors.HexColor("#555555"),
@@ -111,9 +164,17 @@ def _styles() -> dict[str, ParagraphStyle]:
     }
 
 
-def _table(rows: list[list[Any]], widths: list[float | None] | None = None) -> Table:
-    """Build a bordered table with the shared grid style."""
-    table = Table(rows, colWidths=widths, hAlign="LEFT")
+def _table(
+    rows: list[list[Any]],
+    widths: list[float | None] | None = None,
+    rtl: bool = False,
+) -> Table:
+    """Build a bordered table, mirrored from right to left in Arabic."""
+    if rtl:
+        rows = [list(reversed(row)) for row in rows]
+        if widths is not None:
+            widths = list(reversed(widths))
+    table = Table(rows, colWidths=widths, hAlign="RIGHT" if rtl else "LEFT")
     table.setStyle(
         TableStyle(
             [
@@ -129,7 +190,11 @@ def _table(rows: list[list[Any]], widths: list[float | None] | None = None) -> T
     return table
 
 
-def _payload_table(payload: dict[str, Any], styles: dict[str, ParagraphStyle]) -> Table:
+def _payload_table(
+    payload: dict[str, Any],
+    styles: dict[str, ParagraphStyle],
+    rtl: bool,
+) -> Table:
     """Render one decrypted payload as a key/value table."""
     rows = []
     for key, value in payload.items():
@@ -137,23 +202,24 @@ def _payload_table(payload: dict[str, Any], styles: dict[str, ParagraphStyle]) -
             value = json.dumps(value, ensure_ascii=False, sort_keys=True)
         rows.append(
             [
-                Paragraph(escape(str(key)), styles["cell_bold"]),
-                Paragraph(escape(str(value)), styles["cell"]),
+                Paragraph(_markup(str(key), rtl), styles["cell_bold"]),
+                Paragraph(_markup(str(value), rtl), styles["cell"]),
             ]
         )
     if not rows:
         rows.append(
             [
-                Paragraph(gettext("Detail"), styles["cell_bold"]),
-                Paragraph(gettext("No detail recorded."), styles["cell"]),
+                Paragraph(_markup(gettext("Detail"), rtl), styles["cell_bold"]),
+                Paragraph(_markup(gettext("No detail recorded."), rtl), styles["cell"]),
             ]
         )
-    return _table(rows, widths=[45 * mm, None])
+    return _table(rows, widths=[45 * mm, None], rtl=rtl)
 
 
 def _entry_story(
     entry: MedicalEntry,
     styles: dict[str, ParagraphStyle],
+    rtl: bool,
 ) -> list[Any]:
     """Describe one entry: its type, its status and its decrypted payload."""
     label = entry.get_entry_type_display()
@@ -170,58 +236,63 @@ def _entry_story(
         if entry.include_in_emergency
         else gettext("Not included in the emergency sheet")
     )
+    summary = gettext(
+        "Created on %(created)s, updated on %(updated)s. %(validation)s %(status)s."
+    ) % {
+        "created": _format(entry.created_at),
+        "updated": _format(entry.updated_at),
+        "validation": validation,
+        "status": status,
+    }
     return [
-        Paragraph(escape(str(label)), styles["entry"]),
-        Paragraph(
-            escape(
-                gettext(
-                    "Created on %(created)s, updated on %(updated)s. %(validation)s %(status)s."
-                )
-                % {
-                    "created": _format(entry.created_at),
-                    "updated": _format(entry.updated_at),
-                    "validation": validation,
-                    "status": status,
-                }
-            ),
-            styles["muted"],
-        ),
+        Paragraph(_markup(str(label), rtl), styles["entry"]),
+        Paragraph(_markup(summary, rtl), styles["muted"]),
         Spacer(1, 3),
-        _payload_table(read_entry(entry), styles),
+        _payload_table(read_entry(entry), styles, rtl),
     ]
 
 
-def _document_story(profile, styles: dict[str, ParagraphStyle]) -> list[Any]:
+def _document_story(
+    profile,
+    styles: dict[str, ParagraphStyle],
+    rtl: bool,
+) -> list[Any]:
     """List the patient's documents by metadata only."""
     from apps.documents.models import Document  # local: keep app layers apart
     from apps.documents.services import read_metadata
 
     documents = Document.objects.filter(patient=profile).order_by("created_at")
     if not documents:
-        return [Paragraph(gettext("No document is stored."), styles["muted"])]
+        return [
+            Paragraph(_markup(gettext("No document is stored."), rtl), styles["muted"]),
+        ]
 
     rows = [
         [
-            Paragraph(gettext("Name"), styles["cell_bold"]),
-            Paragraph(gettext("Type"), styles["cell_bold"]),
-            Paragraph(gettext("Size"), styles["cell_bold"]),
-            Paragraph(gettext("Added on"), styles["cell_bold"]),
+            Paragraph(_markup(gettext("Name"), rtl), styles["cell_bold"]),
+            Paragraph(_markup(gettext("Type"), rtl), styles["cell_bold"]),
+            Paragraph(_markup(gettext("Size"), rtl), styles["cell_bold"]),
+            Paragraph(_markup(gettext("Added on"), rtl), styles["cell_bold"]),
         ]
     ]
     for document in documents:
         metadata = read_metadata(document)
         rows.append(
             [
-                Paragraph(escape(metadata["name"]), styles["cell"]),
-                Paragraph(escape(metadata["mime"]), styles["cell"]),
-                Paragraph(f"{document.size} B", styles["cell"]),
-                Paragraph(_format(document.created_at), styles["cell"]),
+                Paragraph(_markup(metadata["name"], rtl), styles["cell"]),
+                Paragraph(_markup(metadata["mime"], rtl), styles["cell"]),
+                Paragraph(_markup(f"{document.size} B", rtl), styles["cell"]),
+                Paragraph(_markup(_format(document.created_at), rtl), styles["cell"]),
             ]
         )
-    return [_table(rows, widths=[70 * mm, 40 * mm, 25 * mm, None])]
+    return [_table(rows, widths=[70 * mm, 40 * mm, 25 * mm, None], rtl=rtl)]
 
 
-def _share_story(profile, styles: dict[str, ParagraphStyle]) -> list[Any]:
+def _share_story(
+    profile,
+    styles: dict[str, ParagraphStyle],
+    rtl: bool,
+) -> list[Any]:
     """Summarise the consented shares granted by the patient."""
     from apps.access.models import ShareGrant  # local: keep app layers apart
 
@@ -231,38 +302,44 @@ def _share_story(profile, styles: dict[str, ParagraphStyle]) -> list[Any]:
         .order_by("created_at")
     )
     if not grants:
-        return [Paragraph(gettext("No share was granted."), styles["muted"])]
+        return [
+            Paragraph(_markup(gettext("No share was granted."), rtl), styles["muted"]),
+        ]
 
     rows = [
         [
-            Paragraph(gettext("Doctor"), styles["cell_bold"]),
-            Paragraph(gettext("Hospital"), styles["cell_bold"]),
-            Paragraph(gettext("Scope"), styles["cell_bold"]),
-            Paragraph(gettext("Expires on"), styles["cell_bold"]),
+            Paragraph(_markup(gettext("Doctor"), rtl), styles["cell_bold"]),
+            Paragraph(_markup(gettext("Hospital"), rtl), styles["cell_bold"]),
+            Paragraph(_markup(gettext("Scope"), rtl), styles["cell_bold"]),
+            Paragraph(_markup(gettext("Expires on"), rtl), styles["cell_bold"]),
         ]
     ]
     for grant in grants:
         rows.append(
             [
                 Paragraph(
-                    escape(grant.doctor.user.get_username() if grant.doctor else "-"),
+                    _markup(grant.doctor.user.get_username() if grant.doctor else "-", rtl),
                     styles["cell"],
                 ),
                 Paragraph(
-                    escape(grant.doctor.hospital.name if grant.doctor else "-"),
+                    _markup(grant.doctor.hospital.name if grant.doctor else "-", rtl),
                     styles["cell"],
                 ),
                 Paragraph(
-                    escape(str(grant.get_scope_display())),
+                    _markup(str(grant.get_scope_display()), rtl),
                     styles["cell"],
                 ),
-                Paragraph(_format(grant.expires_at), styles["cell"]),
+                Paragraph(_markup(_format(grant.expires_at), rtl), styles["cell"]),
             ]
         )
-    return [_table(rows, widths=[45 * mm, 50 * mm, 35 * mm, None])]
+    return [_table(rows, widths=[45 * mm, 50 * mm, 35 * mm, None], rtl=rtl)]
 
 
-def _emergency_story(profile, styles: dict[str, ParagraphStyle]) -> list[Any]:
+def _emergency_story(
+    profile,
+    styles: dict[str, ParagraphStyle],
+    rtl: bool,
+) -> list[Any]:
     """Summarise the emergency accesses that concerned the patient."""
     from apps.access.models import EmergencyAccess  # local: keep app layers apart
 
@@ -272,113 +349,130 @@ def _emergency_story(profile, styles: dict[str, ParagraphStyle]) -> list[Any]:
         .order_by("started_at")
     )
     if not accesses:
-        return [Paragraph(gettext("No emergency access was opened."), styles["muted"])]
+        return [
+            Paragraph(
+                _markup(gettext("No emergency access was opened."), rtl),
+                styles["muted"],
+            ),
+        ]
 
     rows = [
         [
-            Paragraph(gettext("Doctor"), styles["cell_bold"]),
-            Paragraph(gettext("Hospital"), styles["cell_bold"]),
-            Paragraph(gettext("Reason"), styles["cell_bold"]),
-            Paragraph(gettext("Started on"), styles["cell_bold"]),
-            Paragraph(gettext("Ended on"), styles["cell_bold"]),
+            Paragraph(_markup(gettext("Doctor"), rtl), styles["cell_bold"]),
+            Paragraph(_markup(gettext("Hospital"), rtl), styles["cell_bold"]),
+            Paragraph(_markup(gettext("Reason"), rtl), styles["cell_bold"]),
+            Paragraph(_markup(gettext("Started on"), rtl), styles["cell_bold"]),
+            Paragraph(_markup(gettext("Ended on"), rtl), styles["cell_bold"]),
         ]
     ]
     for access in accesses:
         rows.append(
             [
-                Paragraph(escape(access.doctor.user.get_username()), styles["cell"]),
-                Paragraph(escape(access.doctor.hospital.name), styles["cell"]),
-                Paragraph(escape(str(access.get_reason_display())), styles["cell"]),
-                Paragraph(_format(access.started_at), styles["cell"]),
-                Paragraph(_format(access.ended_at), styles["cell"]),
+                Paragraph(_markup(access.doctor.user.get_username(), rtl), styles["cell"]),
+                Paragraph(_markup(access.doctor.hospital.name, rtl), styles["cell"]),
+                Paragraph(_markup(str(access.get_reason_display()), rtl), styles["cell"]),
+                Paragraph(_markup(_format(access.started_at), rtl), styles["cell"]),
+                Paragraph(_markup(_format(access.ended_at), rtl), styles["cell"]),
             ]
         )
-    return [_table(rows, widths=[35 * mm, 45 * mm, 35 * mm, 30 * mm, None])]
+    return [_table(rows, widths=[35 * mm, 45 * mm, 35 * mm, 30 * mm, None], rtl=rtl)]
 
 
-def _footer(canvas, document) -> None:
+def _footer(canvas, document, rtl: bool = False) -> None:
     """Draw the generation date and the page number."""
     canvas.saveState()
-    canvas.setFont("Helvetica", 7.5)
+    canvas.setFont(ARABIC_REGULAR if rtl else "Helvetica", 7.5)
     canvas.setFillColor(colors.HexColor("#555555"))
-    canvas.drawString(
-        MARGIN,
-        10 * mm,
+    generated = _shape(
         gettext("APE-scours record - generated on %(date)s") % {"date": _format(timezone.now())},
+        rtl,
     )
-    canvas.drawRightString(
-        A4[0] - MARGIN,
-        10 * mm,
-        gettext("Page %(page)s") % {"page": document.page},
-    )
+    page = _shape(gettext("Page %(page)s") % {"page": document.page}, rtl)
+    if rtl:
+        canvas.drawRightString(A4[0] - MARGIN, 10 * mm, generated)
+        canvas.drawString(MARGIN, 10 * mm, page)
+    else:
+        canvas.drawString(MARGIN, 10 * mm, generated)
+        canvas.drawRightString(A4[0] - MARGIN, 10 * mm, page)
     canvas.restoreState()
 
 
 def build_patient_pdf(profile) -> bytes:
-    """Build the PDF copy of one patient's record."""
-    buffer = BytesIO()
-    document = SimpleDocTemplate(
-        buffer,
-        pagesize=A4,
-        leftMargin=MARGIN,
-        rightMargin=MARGIN,
-        topMargin=MARGIN,
-        bottomMargin=MARGIN,
-        title=gettext("APE-scours medical record"),
-        author="APE-scours",
-        pageCompression=0,
-    )
-    styles = _styles()
-    user = profile.user
+    """Build the PDF copy of one patient's record in the account language."""
+    language = language_for(profile.user)
+    rtl = language == "ar"
+    if rtl:
+        _register_arabic_fonts()
 
-    story: list[Any] = [
-        Paragraph(gettext("APE-scours medical record"), styles["title"]),
-        Paragraph(
-            escape(gettext("Exported on %(date)s") % {"date": _format(timezone.now())}),
-            styles["subtitle"],
-        ),
-        Paragraph(gettext("Account"), styles["heading"]),
-        _table(
-            [
-                [
-                    Paragraph(gettext("Username"), styles["cell_bold"]),
-                    Paragraph(escape(user.get_username()), styles["cell"]),
-                ],
-                [
-                    Paragraph(gettext("Email"), styles["cell_bold"]),
-                    Paragraph(escape(user.email or "-"), styles["cell"]),
-                ],
-                [
-                    Paragraph(gettext("Member since"), styles["cell_bold"]),
-                    Paragraph(_format(user.date_joined), styles["cell"]),
-                ],
-            ],
-            widths=[45 * mm, None],
-        ),
-        Spacer(1, 8),
-        Paragraph(gettext("Medical entries"), styles["heading"]),
-    ]
+    with translation.override(language):
+        buffer = BytesIO()
+        document = SimpleDocTemplate(
+            buffer,
+            pagesize=A4,
+            leftMargin=MARGIN,
+            rightMargin=MARGIN,
+            topMargin=MARGIN,
+            bottomMargin=MARGIN,
+            title=gettext("APE-scours medical record"),
+            author="APE-scours",
+            pageCompression=0,
+        )
+        styles = _styles(rtl)
+        user = profile.user
 
-    entries = MedicalEntry.objects.filter(patient=profile).order_by(
-        "entry_type", "created_at", "id"
-    )
-    if entries:
-        for entry in entries:
-            story.extend(_entry_story(entry, styles))
-    else:
-        story.append(Paragraph(gettext("No entry is recorded."), styles["muted"]))
-
-    story.extend(
-        [
-            PageBreak(),
-            Paragraph(gettext("Documents"), styles["heading"]),
-            *_document_story(profile, styles),
-            Paragraph(gettext("Consented shares"), styles["heading"]),
-            *_share_story(profile, styles),
-            Paragraph(gettext("Emergency accesses"), styles["heading"]),
-            *_emergency_story(profile, styles),
+        story: list[Any] = [
+            Paragraph(_markup(gettext("APE-scours medical record"), rtl), styles["title"]),
+            Paragraph(
+                _markup(
+                    gettext("Exported on %(date)s") % {"date": _format(timezone.now())},
+                    rtl,
+                ),
+                styles["subtitle"],
+            ),
+            Paragraph(_markup(gettext("Account"), rtl), styles["heading"]),
+            _table(
+                [
+                    [
+                        Paragraph(_markup(gettext("Username"), rtl), styles["cell_bold"]),
+                        Paragraph(_markup(user.get_username(), rtl), styles["cell"]),
+                    ],
+                    [
+                        Paragraph(_markup(gettext("Email"), rtl), styles["cell_bold"]),
+                        Paragraph(_markup(user.email or "-", rtl), styles["cell"]),
+                    ],
+                    [
+                        Paragraph(_markup(gettext("Member since"), rtl), styles["cell_bold"]),
+                        Paragraph(_markup(_format(user.date_joined), rtl), styles["cell"]),
+                    ],
+                ],
+                widths=[45 * mm, None],
+                rtl=rtl,
+            ),
+            Spacer(1, 8),
+            Paragraph(_markup(gettext("Medical entries"), rtl), styles["heading"]),
         ]
-    )
 
-    document.build(story, onFirstPage=_footer, onLaterPages=_footer)
-    return buffer.getvalue()
+        entries = MedicalEntry.objects.filter(patient=profile).order_by(
+            "entry_type", "created_at", "id"
+        )
+        if entries:
+            for entry in entries:
+                story.extend(_entry_story(entry, styles, rtl))
+        else:
+            story.append(Paragraph(_markup(gettext("No entry is recorded."), rtl), styles["muted"]))
+
+        story.extend(
+            [
+                PageBreak(),
+                Paragraph(_markup(gettext("Documents"), rtl), styles["heading"]),
+                *_document_story(profile, styles, rtl),
+                Paragraph(_markup(gettext("Consented shares"), rtl), styles["heading"]),
+                *_share_story(profile, styles, rtl),
+                Paragraph(_markup(gettext("Emergency accesses"), rtl), styles["heading"]),
+                *_emergency_story(profile, styles, rtl),
+            ]
+        )
+
+        on_page = partial(_footer, rtl=rtl)
+        document.build(story, onFirstPage=on_page, onLaterPages=on_page)
+        return buffer.getvalue()
