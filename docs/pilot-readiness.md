@@ -207,6 +207,23 @@ entrée standard, et client PostgreSQL 17 face à un serveur 16.
   production et mesurer le délai (objectif : moins de 4 h, perte maximale 24 h).
 - Planifier une copie hors site indépendante du fournisseur d’hébergement.
 
+## 1 quater. Journal d’audit en ajout seul
+
+**Statut : gardes du modèle et trigger PostgreSQL actifs.**
+
+- Les méthodes `save()` et `delete()` de `AuditLog` refusent toute
+  modification ou suppression.
+- La migration `audit.0002_append_only_trigger` installe sur PostgreSQL un
+  trigger `BEFORE UPDATE OR DELETE` qui rejette aussi les écritures massives
+  (`QuerySet.update()`, `QuerySet.delete()`) et le SQL brut. La chaîne reste
+  vérifiable par `verify_chain()` et par l’endpoint super-administrateur.
+- Le repli SQLite de développement ne reçoit pas ce trigger : les gardes du
+  modèle s’y appliquent seules.
+- Prérequis avant pilote : déployer l’API avec un rôle PostgreSQL dédié, non
+  superutilisateur et non propriétaire des tables (les migrations gardent un
+  rôle à part), afin que le compte applicatif ne puisse ni désactiver le
+  trigger ni modifier le schéma.
+
 ## 2. Passkey sur appareil physique
 
 **Statut : non réalisable dans l’environnement de développement actuel.**

@@ -1,8 +1,9 @@
 """Write and verify the append-only, hash-chained audit log.
 
-``QuerySet.update()`` and ``QuerySet.delete()`` bypass the model guards on
-purpose: database-level enforcement (revoking UPDATE and DELETE for the
-application role) is a separate deployment step.
+On PostgreSQL, migration ``audit.0002`` installs a trigger that refuses every
+``UPDATE`` and ``DELETE`` on the audit table, so bulk queryset writes and raw
+SQL cannot alter existing entries. The SQLite development fallback relies on
+the model guards only.
 """
 
 from __future__ import annotations

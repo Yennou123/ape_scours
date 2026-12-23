@@ -131,7 +131,7 @@ def test_verification_reports_a_valid_chain(auth_client, doctor_user) -> None:
 
 
 def test_verification_detects_tampering(auth_client, doctor_user) -> None:
-    """A rewritten entry breaks the chain and is located."""
+    """A forged entry breaks the chain and is located."""
     entry = record_event(
         doctor_user,
         "emergency.started",
@@ -139,7 +139,14 @@ def test_verification_detects_tampering(auth_client, doctor_user) -> None:
         target_id="7",
         metadata={"reason": "fictitious"},
     )
-    AuditLog.objects.filter(pk=entry.pk).update(metadata={"reason": "rewritten"})
+    forged = AuditLog.objects.create(
+        created_at=timezone.now(),
+        actor_id=doctor_user.pk,
+        actor_role=User.Role.DOCTOR,
+        action="emergency.ended",
+        prev_hash=entry.entry_hash,
+        entry_hash="f" * 64,
+    )
 
     response = auth_client.get(reverse(VERIFY_URL))
 
@@ -147,7 +154,7 @@ def test_verification_detects_tampering(auth_client, doctor_user) -> None:
     assert response.status_code == 200
     assert body["valid"] is False
     assert body["breach"] == {
-        "entry_id": entry.pk,
+        "entry_id": forged.pk,
         "reason": "entry_hash_mismatch",
     }
 

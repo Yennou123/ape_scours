@@ -14,9 +14,11 @@ class AuditLog(models.Model):
     """Immutable audit entry.
 
     Only insertions are allowed: ``save()`` refuses updates and ``delete()``
-    always raises. Each entry stores the hash of its predecessor
-    (``prev_hash``) and its own hash (``entry_hash``), so any alteration
-    breaks :func:`apps.audit.services.verify_chain`.
+    always raises. On PostgreSQL, a database trigger also refuses every
+    ``UPDATE`` and ``DELETE``, including bulk queries and raw SQL. Each entry
+    stores the hash of its predecessor (``prev_hash``) and its own hash
+    (``entry_hash``), so any alteration breaks
+    :func:`apps.audit.services.verify_chain`.
 
     The actor is stored as a snapshot (``actor_id`` and ``actor_role``)
     instead of a foreign key: a cascade or a ``SET NULL`` would rewrite

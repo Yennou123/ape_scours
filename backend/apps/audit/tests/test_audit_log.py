@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from django.db import IntegrityError, transaction
+from django.db import DatabaseError, IntegrityError, connection, transaction
+from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.audit.models import GENESIS_HASH, AuditLog
@@ -12,6 +13,11 @@ from apps.audit.services import compute_entry_hash, record_event, verify_chain
 pytestmark = pytest.mark.django_db
 
 GENESIS_HASH_LENGTH = 64
+
+requires_postgresql = pytest.mark.skipif(
+    connection.vendor != "postgresql",
+    reason="The append-only trigger is installed on PostgreSQL.",
+)
 
 
 @pytest.fixture
@@ -75,17 +81,65 @@ def test_delete_is_refused(doctor: User) -> None:
 
 
 def test_tampering_is_detected(doctor: User) -> None:
-    """A direct database alteration breaks verification on that entry."""
+    """A forged entry breaks verification on that entry."""
     first = record_event(doctor, "share.created")
-    second = record_event(doctor, "share.revoked")
-
-    AuditLog.objects.filter(pk=second.pk).update(action="tampered")
+    forged = AuditLog.objects.create(
+        created_at=timezone.now(),
+        actor_id=doctor.pk,
+        actor_role=User.Role.DOCTOR,
+        action="share.revoked",
+        prev_hash=first.entry_hash,
+        entry_hash="f" * GENESIS_HASH_LENGTH,
+    )
 
     breach = verify_chain()
     assert breach is not None
-    assert breach.entry_id == second.pk
+    assert breach.entry_id == forged.pk
     assert breach.reason == "entry_hash_mismatch"
     assert first.entry_hash == AuditLog.objects.get(pk=first.pk).entry_hash
+
+
+@requires_postgresql
+def test_database_refuses_queryset_update(doctor: User) -> None:
+    """Bulk queryset updates cannot alter an audit entry."""
+    entry = record_event(doctor, "share.created")
+
+    with pytest.raises(DatabaseError), transaction.atomic():
+        AuditLog.objects.filter(pk=entry.pk).update(action="tampered")
+
+    entry.refresh_from_db()
+    assert entry.action == "share.created"
+    assert verify_chain() is None
+
+
+@requires_postgresql
+def test_database_refuses_queryset_delete(doctor: User) -> None:
+    """Bulk queryset deletes cannot remove an audit entry."""
+    entry = record_event(doctor, "share.created")
+
+    with pytest.raises(DatabaseError), transaction.atomic():
+        AuditLog.objects.filter(pk=entry.pk).delete()
+
+    assert AuditLog.objects.filter(pk=entry.pk).exists()
+    assert verify_chain() is None
+
+
+@requires_postgresql
+def test_database_refuses_raw_sql_writes(doctor: User) -> None:
+    """Raw UPDATE and DELETE statements are refused by the database."""
+    entry = record_event(doctor, "share.created")
+    statements = (
+        "UPDATE audit_auditlog SET action = 'tampered' WHERE id = %s",
+        "DELETE FROM audit_auditlog WHERE id = %s",
+    )
+
+    for statement in statements:
+        with pytest.raises(DatabaseError), transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute(statement, [entry.pk])
+
+    assert AuditLog.objects.get(pk=entry.pk).action == "share.created"
+    assert verify_chain() is None
 
 
 def test_chain_fork_is_refused(doctor: User) -> None:
