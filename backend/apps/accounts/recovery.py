@@ -28,6 +28,7 @@ from apps.accounts.models import AccountRecoveryRequest, DeviceSession, User
 from apps.accounts.registration import normalize_email
 from apps.accounts.services import generate_recovery_codes
 from apps.audit.services import record_event
+from apps.notifications.sms import SmsError, send_sms
 
 logger = logging.getLogger(__name__)
 
@@ -105,6 +106,27 @@ def _safe_send(subject: str, body: str, recipient: str) -> bool:
     return True
 
 
+def _safe_send_sms(user: User, body: str) -> bool:
+    """Send a notice to the verified phone, without letting failures leak."""
+    from apps.patients.models import PatientProfile  # local: keep app layers apart
+    from apps.patients.phone import PhoneVerificationError, decrypt_phone
+
+    profile = PatientProfile.objects.filter(user=user).first()
+    if profile is None or not profile.encrypted_phone or profile.phone_verified_at is None:
+        return False
+    try:
+        phone = decrypt_phone(profile)
+    except PhoneVerificationError:
+        logger.warning("auth.recovery_sms_unreadable")
+        return False
+    try:
+        send_sms(phone, body)
+    except SmsError:
+        logger.warning("auth.recovery_sms_failed")
+        return False
+    return True
+
+
 def _notify_requested(request: AccountRecoveryRequest) -> bool:
     """Tell the patient a request exists and nothing happens at once."""
     with activate_language(request.user):
@@ -115,7 +137,15 @@ def _notify_requested(request: AccountRecoveryRequest) -> bool:
             "restored 48 hours after the request. If you did not ask for "
             "this, sign in and change your password."
         ) % {"reference": request.reference}
-    return _safe_send(subject, body, request.user.email)
+        sms_body = gettext(
+            "APE-scours: a recovery request was filed for your account "
+            "(reference %(reference)s). Access is only restored 48 hours "
+            "after a human check. If you did not ask for this, secure your "
+            "account."
+        ) % {"reference": request.reference}
+    sent = _safe_send(subject, body, request.user.email)
+    _safe_send_sms(request.user, sms_body)
+    return sent
 
 
 def _notify_approved(request: AccountRecoveryRequest) -> bool:
@@ -131,7 +161,13 @@ def _notify_approved(request: AccountRecoveryRequest) -> bool:
             "days": RECOVERY_TOKEN_MAX_AGE // (24 * 60 * 60),
             "link": _recovery_link(make_recovery_token(request)),
         }
-    return _safe_send(subject, body, request.user.email)
+        sms_body = gettext(
+            "APE-scours: your recovery request %(reference)s was approved. "
+            "Check your email for the reset link; it works after 48 hours."
+        ) % {"reference": request.reference}
+    sent = _safe_send(subject, body, request.user.email)
+    _safe_send_sms(request.user, sms_body)
+    return sent
 
 
 def _notify_rejected(request: AccountRecoveryRequest) -> bool:
@@ -142,7 +178,13 @@ def _notify_rejected(request: AccountRecoveryRequest) -> bool:
             "Your recovery request %(reference)s was refused. If you think "
             "this is a mistake, contact the platform support."
         ) % {"reference": request.reference}
-    return _safe_send(subject, body, request.user.email)
+        sms_body = gettext(
+            "APE-scours: your recovery request %(reference)s was refused. "
+            "Contact the platform support if you think this is a mistake."
+        ) % {"reference": request.reference}
+    sent = _safe_send(subject, body, request.user.email)
+    _safe_send_sms(request.user, sms_body)
+    return sent
 
 
 def _notify_completed(user: User) -> bool:
@@ -154,7 +196,14 @@ def _notify_completed(user: User) -> bool:
             "All devices were signed out and new recovery codes were issued. "
             "If you did not do this, contact the platform support immediately."
         )
-    return _safe_send(subject, body, user.email)
+        sms_body = gettext(
+            "APE-scours: your password was reset after an account recovery. "
+            "All devices were signed out and new recovery codes were issued. "
+            "If you did not do this, contact support immediately."
+        )
+    sent = _safe_send(subject, body, user.email)
+    _safe_send_sms(user, sms_body)
+    return sent
 
 
 def request_recovery(email: str) -> AccountRecoveryRequest | None:

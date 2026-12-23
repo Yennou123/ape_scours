@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import time
 from datetime import timedelta
@@ -27,6 +28,9 @@ from apps.accounts.recovery import (
 )
 from apps.accounts.services import hash_session_key
 from apps.audit.models import AuditLog
+from apps.notifications.sms import SmsDeliveryError
+from apps.patients import phone as phone_service
+from apps.patients.services import get_or_create_profile
 
 pytestmark = pytest.mark.django_db
 
@@ -34,6 +38,7 @@ EMAIL = "fictitious-recovery@example.test"
 PASSWORD = "Quartz-Lantern-42!"
 NEW_PASSWORD = "Velvet-Compass-84!"
 ADMIN_NAME = "fictitious-super-admin"
+PHONE = "+212612345678"
 
 
 @pytest.fixture(autouse=True)
@@ -119,6 +124,32 @@ def token_from_email(message) -> str:
     match = re.search(r"https?://\S+", message.body)
     assert match is not None
     return parse_qs(urlparse(match.group(0)).query)["token"][0]
+
+
+def attach_verified_phone(patient: User, monkeypatch) -> None:
+    """Create the patient profile and verify a phone through the real flow."""
+    profile = get_or_create_profile(patient)
+    codes: list[dict[str, str]] = []
+
+    def capture_code(to: str, body: str) -> None:
+        codes.append({"to": to, "body": body})
+
+    monkeypatch.setattr(phone_service, "send_sms", capture_code)
+    phone_service.request_verification_code(profile, "06 12 34 56 78")
+    match = re.search(r"\b(\d{6})\b", codes[0]["body"])
+    assert match is not None
+    phone_service.verify_phone(profile, match.group(1))
+
+
+def capture_recovery_sms(monkeypatch) -> list[dict[str, str]]:
+    """Record recovery SMS calls without reaching a provider."""
+    calls: list[dict[str, str]] = []
+
+    def capture(to: str, body: str) -> None:
+        calls.append({"to": to, "body": body})
+
+    monkeypatch.setattr("apps.accounts.recovery.send_sms", capture)
+    return calls
 
 
 def make_row(patient: User, **kwargs) -> AccountRecoveryRequest:
@@ -413,3 +444,150 @@ def test_reset_link_is_emitted_only_on_approval(admin_client, patient: User) -> 
     assert make_recovery_token(row)
     decide(admin_client, row)
     assert "token=" in mail.outbox[-1].body
+
+
+def test_verified_phone_gets_sms_at_every_recovery_step(
+    admin_client, patient: User, client, monkeypatch
+) -> None:
+    """A verified phone receives a bounded notice without any token."""
+    attach_verified_phone(patient, monkeypatch)
+    calls = capture_recovery_sms(monkeypatch)
+
+    assert request_recovery(client).status_code == 202
+    row = AccountRecoveryRequest.objects.get(user=patient)
+    assert len(mail.outbox) == 1
+    assert len(calls) == 1
+    assert calls[0]["to"] == PHONE
+    assert row.reference in calls[0]["body"]
+    assert "token=" not in calls[0]["body"]
+    assert "http" not in calls[0]["body"]
+
+    assert decide(admin_client, row).status_code == 200
+    token = token_from_email(mail.outbox[-1])
+    assert len(calls) == 2
+    assert calls[1]["to"] == PHONE
+    assert row.reference in calls[1]["body"]
+    assert token not in calls[1]["body"]
+    assert "token=" not in calls[1]["body"]
+    assert "http" not in calls[1]["body"]
+
+    mature(row)
+    response = complete(client, token)
+    assert response.status_code == 200
+    codes = response.json()["recoveryCodes"]
+    assert len(calls) == 3
+    assert calls[2]["to"] == PHONE
+    assert token not in calls[2]["body"]
+    assert NEW_PASSWORD not in calls[2]["body"]
+    for code in codes:
+        assert code not in calls[2]["body"]
+    assert "http" not in calls[2]["body"]
+
+
+def test_rejected_recovery_notifies_verified_phone(
+    admin_client, patient: User, monkeypatch
+) -> None:
+    """A refusal is also sent by SMS, without any reset link."""
+    attach_verified_phone(patient, monkeypatch)
+    calls = capture_recovery_sms(monkeypatch)
+
+    request_recovery(admin_client)
+    row = AccountRecoveryRequest.objects.get(user=patient)
+    assert decide(admin_client, row, approve=False).status_code == 200
+
+    assert len(calls) == 2
+    assert calls[1]["to"] == PHONE
+    assert row.reference in calls[1]["body"]
+    assert "refus" in calls[1]["body"]
+    assert "token=" not in calls[1]["body"]
+    assert "http" not in calls[1]["body"]
+
+
+def test_no_sms_without_a_verified_phone(patient: User, client, monkeypatch) -> None:
+    """A missing profile or unverified phone leaves email as the only channel."""
+    monkeypatch.setattr(
+        "apps.accounts.recovery.send_sms",
+        lambda to, body: pytest.fail("No SMS must be sent without a verified phone."),
+    )
+
+    assert request_recovery(client).status_code == 202
+    assert len(mail.outbox) == 1
+
+    account = User.objects.create_user(
+        username="fictitious-recovery-unverified@example.test",
+        email="fictitious-recovery-unverified@example.test",
+        password=PASSWORD,
+        role=User.Role.PATIENT,
+        email_verified_at=timezone.now(),
+    )
+    profile = get_or_create_profile(account)
+    profile.encrypted_phone = "v1:fictitious"
+    profile.save(update_fields=["encrypted_phone"])
+    mail.outbox.clear()
+    response = request_recovery(client, email=account.email)
+    assert response.status_code == 202
+    assert len(mail.outbox) == 1
+
+
+def test_unreadable_phone_number_is_logged_without_value(
+    patient: User, client, monkeypatch, caplog
+) -> None:
+    """An unreadable stored number is skipped, with a generic log line."""
+    attach_verified_phone(patient, monkeypatch)
+    profile = get_or_create_profile(patient)
+    profile.encrypted_phone = "v1:not-a-valid-ciphertext"
+    profile.save(update_fields=["encrypted_phone"])
+    monkeypatch.setattr(
+        "apps.accounts.recovery.send_sms",
+        lambda to, body: pytest.fail("No SMS must be sent for an unreadable number."),
+    )
+
+    with caplog.at_level(logging.WARNING):
+        assert request_recovery(client).status_code == 202
+
+    assert len(mail.outbox) == 1
+    assert "auth.recovery_sms_unreadable" in caplog.text
+    assert PHONE not in caplog.text
+    assert EMAIL not in caplog.text
+
+
+def test_sms_failure_does_not_block_recovery(
+    admin_client, patient: User, client, monkeypatch, caplog
+) -> None:
+    """A provider outage is logged generically and never stops the flow."""
+    attach_verified_phone(patient, monkeypatch)
+
+    def failing(to: str, body: str) -> None:
+        raise SmsDeliveryError("fictitious outage")
+
+    monkeypatch.setattr("apps.accounts.recovery.send_sms", failing)
+
+    with caplog.at_level(logging.WARNING):
+        assert request_recovery(client).status_code == 202
+        row = AccountRecoveryRequest.objects.get(user=patient)
+        response = decide(admin_client, row)
+        token = token_from_email(mail.outbox[-1])
+        mature(row)
+        assert complete(client, token).status_code == 200
+
+    assert response.status_code == 200
+    assert response.json()["email_sent"] is True
+    assert "auth.recovery_sms_failed" in caplog.text
+    assert PHONE not in caplog.text
+    assert EMAIL not in caplog.text
+    assert token not in caplog.text
+
+
+def test_recovery_sms_follows_the_account_language(patient: User, client, monkeypatch) -> None:
+    """The SMS body is rendered in Arabic for an Arabic account."""
+    patient.language = User.Language.ARABIC
+    patient.save(update_fields=["language"])
+    attach_verified_phone(patient, monkeypatch)
+    calls = capture_recovery_sms(monkeypatch)
+
+    assert request_recovery(client).status_code == 202
+
+    assert len(calls) == 1
+    assert "APE-scours:" in calls[0]["body"]
+    assert "طلب استعادة" in calls[0]["body"]
+    assert "token=" not in calls[0]["body"]

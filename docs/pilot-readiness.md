@@ -143,6 +143,10 @@ d’urgence implémentées et testées ; envoi désactivé par défaut tant que
   suppression, les SMS d’accès d’urgence et les alertes aux contacts
   d’urgence sont rendus dans la langue du destinataire (celle du patient pour
   un contact), avec repli en français.
+- Les étapes de récupération de compte (demande, décision, réinitialisation)
+  envoient aussi un SMS au numéro vérifié du patient, même si l’opt-in des
+  alertes d’urgence est désactivé. Le SMS ne contient jamais le lien, le jeton
+  ni le numéro ; un échec du fournisseur n’interrompt pas la récupération.
 - Les messages d’erreur de l’API suivent la même langue : celle du compte pour
   une requête authentifiée, sinon l’en-tête `Accept-Language` envoyé par le
   frontend (`fr` ou `ar`, avec repli en français). Les messages intégrés de
