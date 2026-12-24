@@ -189,6 +189,7 @@ const ar: Record<TranslationKey, string> = {
   "patient.shares.create": "إنشاء رمز",
   "patient.shares.codeOnce":
     "رمز المشاركة يُعرض مرة واحدة فقط: سلّمه للطبيب.",
+  "patient.shares.qrLabel": "رمز QR للمشاركة المؤقتة",
   "patient.shares.empty": "لا مشاركات.",
   "patient.shares.expires": "ينتهي في",
   "patient.shares.revoke": "إلغاء",
@@ -273,6 +274,17 @@ const ar: Record<TranslationKey, string> = {
   "doctor.share.code": "رمز المشاركة",
   "doctor.share.redeem": "استخدام الرمز",
   "doctor.share.redeemed": "تم قبول المشاركة.",
+  "doctor.share.scan": "مسح رمز QR",
+  "doctor.share.scanHint": "ضع رمز QR الخاص بالمشاركة داخل إطار الكاميرا.",
+  "doctor.share.scanVideo": "معاينة الكاميرا لرمز QR",
+  "doctor.share.scanCancel": "إيقاف الكاميرا",
+  "doctor.share.scanUnsupported":
+    "قراءة رموز QR غير مدعومة في هذا المتصفح. أدخل الرمز يدويًا.",
+  "doctor.share.scanUnavailable":
+    "الكاميرا غير متاحة أو تم رفض الوصول. أدخل الرمز يدويًا.",
+  "doctor.share.scanError":
+    "فشلت قراءة رمز QR. أعد المحاولة أو أدخل الرمز يدويًا.",
+  "doctor.share.scanDetected": "تمت قراءة رمز QR. تحقق من الرمز ثم استخدمه.",
   "doctor.share.patientId": "معرّف المريض",
   "doctor.share.scope": "النطاق",
   "doctor.share.expires": "ينتهي في",

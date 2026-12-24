@@ -234,6 +234,23 @@ entrée standard, et client PostgreSQL 17 face à un serveur 16.
   rôle à part), afin que le compte applicatif ne puisse ni désactiver le
   trigger ni modifier le schéma.
 
+## 1 quinquies. Partage par QR code (PAT-07)
+
+- Le patient voit un QR code du code de partage temporaire à la création
+  (`SharesTab.tsx`, généré localement par la bibliothèque `qrcode` déjà
+  utilisée pour la carte d’urgence). Le QR contient le code brut, jamais une
+  URL ; il est remplacé à la création suivante et le code n’est jamais
+  persisté côté client.
+- Le médecin peut scanner ce QR depuis l’écran de partage
+  (`QrScanner.tsx`) : la lecture utilise l’API native `BarcodeDetector` et la
+  caméra (`getUserMedia`), puis arrête immédiatement la caméra et préremplit
+  le champ code, que le médecin valide lui-même. En cas d’API absente, de
+  caméra indisponible ou d’accès refusé, la saisie manuelle du code reste
+  disponible avec un message localisé.
+- La caméra exige HTTPS (ou localhost) et un navigateur prenant en charge
+  `BarcodeDetector` (Chromium/Android notamment). À vérifier sur appareils
+  physiques avant le pilote ; aucun test réel de caméra n’a été effectué.
+
 ## 2. Passkey sur appareil physique
 
 **Statut : non réalisable dans l’environnement de développement actuel.**

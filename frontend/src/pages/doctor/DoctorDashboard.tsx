@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api, downloadFile } from "../../api/client";
 import { errorMessage } from "../../api/errors";
 import { useAuth } from "../../auth/context";
+import QrScanner from "../../components/QrScanner";
 import { formatBytes, formatDate } from "../../utils/format";
 
 interface DoctorEntry {
@@ -128,6 +129,7 @@ export default function DoctorDashboard() {
   const [tab, setTab] = useState<"share" | "emergency" | "history">("share");
 
   const [shareCode, setShareCode] = useState("");
+  const [scanOpen, setScanOpen] = useState(false);
   const [share, setShare] = useState<ShareRedeemed | null>(null);
   const [emergencyToken, setEmergencyToken] = useState("");
   const [emergencyReason, setEmergencyReason] = useState<string>("unconscious");
@@ -302,6 +304,11 @@ export default function DoctorDashboard() {
   const nextPath = relativePath(history?.next ?? null);
   const previousPath = relativePath(history?.previous ?? null);
 
+  const selectTab = (next: "share" | "emergency" | "history") => {
+    setScanOpen(false);
+    setTab(next);
+  };
+
   return (
     <div>
       <h1>{t("dashboard.welcome", { username: me?.username ?? "" })}</h1>
@@ -312,7 +319,7 @@ export default function DoctorDashboard() {
           role="tab"
           aria-selected={tab === "share"}
           aria-current={tab === "share"}
-          onClick={() => setTab("share")}
+          onClick={() => selectTab("share")}
         >
           {t("doctor.share.title")}
         </button>
@@ -321,7 +328,7 @@ export default function DoctorDashboard() {
           role="tab"
           aria-selected={tab === "emergency"}
           aria-current={tab === "emergency"}
-          onClick={() => setTab("emergency")}
+          onClick={() => selectTab("emergency")}
         >
           {t("doctor.emergency.title")}
         </button>
@@ -330,7 +337,7 @@ export default function DoctorDashboard() {
           role="tab"
           aria-selected={tab === "history"}
           aria-current={tab === "history"}
-          onClick={() => setTab("history")}
+          onClick={() => selectTab("history")}
         >
           {t("doctor.history.title")}
         </button>
@@ -362,8 +369,32 @@ export default function DoctorDashboard() {
                   required
                 />
               </label>
-              <button type="submit">{t("doctor.share.redeem")}</button>
+              <div className="row">
+                <button type="submit">{t("doctor.share.redeem")}</button>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    setError(null);
+                    setMessage(null);
+                    setScanOpen((open) => !open);
+                  }}
+                >
+                  {t("doctor.share.scan")}
+                </button>
+              </div>
             </form>
+            {scanOpen ? (
+              <QrScanner
+                onDetected={(code) => {
+                  setShareCode(code);
+                  setScanOpen(false);
+                  setError(null);
+                  setMessage(t("doctor.share.scanDetected"));
+                }}
+                onCancel={() => setScanOpen(false)}
+              />
+            ) : null}
           </div>
           {share ? (
             <div className="card">

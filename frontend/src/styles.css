@@ -323,6 +323,19 @@ td {
   border-radius: 10px;
 }
 
+.scanner {
+  margin-top: 0.75rem;
+}
+
+.scanner video {
+  width: 100%;
+  max-width: 320px;
+  display: block;
+  margin: 0.5rem auto;
+  border-radius: 10px;
+  background: #000000;
+}
+
 .codes {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));

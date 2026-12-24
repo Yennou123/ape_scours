@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import QRCode from "qrcode";
 
 import { api } from "../../api/client";
 import { errorMessage } from "../../api/errors";
@@ -22,6 +23,7 @@ export default function SharesTab() {
   const [scope, setScope] = useState("read");
   const [ttlMinutes, setTtlMinutes] = useState(15);
   const [createdCode, setCreatedCode] = useState<string | null>(null);
+  const [createdQr, setCreatedQr] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,11 +40,28 @@ export default function SharesTab() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    if (!createdCode) {
+      setCreatedQr(null);
+      return;
+    }
+    let cancelled = false;
+    void QRCode.toDataURL(createdCode, { margin: 1, width: 240 }).then((url) => {
+      if (!cancelled) {
+        setCreatedQr(url);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [createdCode]);
+
   const create = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
     setMessage(null);
     setCreatedCode(null);
+    setCreatedQr(null);
     try {
       const data = await api<{ grant: ShareGrant; code: string }>(
         "/api/patient/shares/",
@@ -85,6 +104,13 @@ export default function SharesTab() {
       {createdCode ? (
         <div className="card">
           <p>{t("patient.shares.codeOnce")}</p>
+          {createdQr ? (
+            <img
+              className="qr"
+              src={createdQr}
+              alt={t("patient.shares.qrLabel")}
+            />
+          ) : null}
           <p className="mono" style={{ fontSize: "1.4rem", fontWeight: 700 }}>
             {createdCode}
           </p>

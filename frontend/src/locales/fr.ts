@@ -189,6 +189,7 @@ const fr = {
   "patient.shares.create": "Créer un code",
   "patient.shares.codeOnce":
     "Code de partage affiché une seule fois : communiquez-le au médecin.",
+  "patient.shares.qrLabel": "QR code du partage temporaire",
   "patient.shares.empty": "Aucun partage.",
   "patient.shares.expires": "Expire le",
   "patient.shares.revoke": "Révoquer",
@@ -275,6 +276,19 @@ const fr = {
   "doctor.share.code": "Code de partage",
   "doctor.share.redeem": "Utiliser le code",
   "doctor.share.redeemed": "Partage accepté.",
+  "doctor.share.scan": "Scanner le QR",
+  "doctor.share.scanHint":
+    "Placez le QR code du partage dans le cadre de la caméra.",
+  "doctor.share.scanVideo": "Aperçu de la caméra pour le QR code",
+  "doctor.share.scanCancel": "Arrêter la caméra",
+  "doctor.share.scanUnsupported":
+    "La lecture de QR n'est pas prise en charge par ce navigateur. Saisissez le code manuellement.",
+  "doctor.share.scanUnavailable":
+    "Caméra indisponible ou accès refusé. Saisissez le code manuellement.",
+  "doctor.share.scanError":
+    "La lecture du QR a échoué. Réessayez ou saisissez le code manuellement.",
+  "doctor.share.scanDetected":
+    "Code QR lu. Vérifiez le code puis utilisez-le.",
   "doctor.share.patientId": "Identifiant patient",
   "doctor.share.scope": "Portée",
   "doctor.share.expires": "Expire le",
