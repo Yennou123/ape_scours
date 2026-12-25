@@ -1,0 +1,16 @@
+[run]
+branch = True
+source =
+    apps.accounts
+    apps.access
+    apps.audit
+    apps.patients.crypto
+    apps.documents.services
+omit =
+    */tests/*
+    */migrations/*
+
+[report]
+fail_under = 85
+show_missing = True
+skip_covered = True

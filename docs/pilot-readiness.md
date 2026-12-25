@@ -1,6 +1,6 @@
 # Préparation du pilote — points ouverts
 
-Mise à jour : 22 décembre 2026.
+Mise à jour : 25 décembre 2026.
 
 Statut : prototype fonctionnel, **données fictives uniquement**. Ce document
 liste les points qui ne peuvent pas être entièrement clos dans le dépôt et la
@@ -294,6 +294,20 @@ des tâches A à E ont abouti à un run `CI` réussi. Sur le commit `2a2f3d8`
 uniquement à l’étape « Security scans » à cause de l’alerte `pillow` ci-dessous
 (toutes les autres étapes backend sont vertes, y compris PostgreSQL et
 `pytest`).
+
+## 3 bis. Couverture des modules sensibles
+
+La couverture est mesurée avec `pytest-cov` (dépendance de test uniquement),
+lignes et branches, sur `accounts`, `access`, `audit` et le chiffrement
+(`apps/patients/crypto.py` et `apps/documents/services.py`). Les tests et
+migrations sont exclus du calcul ; `backend/.coveragerc` fixe le plancher global
+à 85 % et `backend/scripts/check_coverage.py` vérifie le seuil de 85 % pour
+chaque périmètre séparément. La CI exécute `pytest --cov` puis ce script.
+
+Relevé du 25 décembre 2026 (base SQLite de test locale, 663 tests) :
+accounts 94,86 %, access 98,51 %, audit 97,83 %, chiffrement 93,02 % ;
+total des périmètres 95,67 %. Aucun test supplémentaire n’a été nécessaire
+pour atteindre l’objectif.
 
 ## 4. Compte fictif de la base de développement
 

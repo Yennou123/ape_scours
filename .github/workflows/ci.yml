@@ -62,7 +62,9 @@ jobs:
           ruff check .
           ruff format --check .
       - name: Tests
-        run: python -m pytest -q
+        run: |
+          python -m pytest -q --cov --cov-report=term-missing
+          python scripts/check_coverage.py
       - name: Security scans
         run: |
           bandit -r apps -ll -q
