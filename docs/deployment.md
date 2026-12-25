@@ -26,6 +26,9 @@ Caddy applique une Content-Security-Policy aux réponses statiques de la PWA
 (`default-src 'self'`, scripts et service worker de même origine, styles inline
 autorisés pour les attributs `style` de React, `frame-ancestors 'none'`). Les
 routes `/api/*` et `/admin/*` conservent la CSP plus stricte émise par Django.
+Le `Permissions-Policy` de Caddy autorise la caméra pour la PWA elle-même
+(`camera=(self)`) afin de permettre le scan du QR de partage ; microphone,
+géolocalisation et paiement restent interdits.
 
 ## 2. Services à acheter ou activer
 
@@ -130,7 +133,13 @@ docker compose -f docker-compose.prod.yml logs -f frontend
    Si le SMS est activé : numéro patient vérifié par OTP, opt-in activé, puis
    SMS patient reçu ; ajouter un contact d’urgence avec alerte SMS, rejouer
    l’accès d’urgence et vérifier le SMS au contact.
-7. Lancer une sauvegarde et une restauration de test (section 7).
+7. Partage par QR sur appareils physiques : créer un partage côté patient
+   fictif, scanner le QR depuis un compte médecin fictif sur Android puis
+   iPhone en HTTPS. Vérifier que la caméra s’arrête après lecture, que le code
+   prérempli est validé manuellement, et que la saisie manuelle reste
+   disponible si `BarcodeDetector` n’est pas pris en charge ou si l’accès à la
+   caméra est refusé.
+8. Lancer une sauvegarde et une restauration de test (section 7).
 
 ## 7. Sauvegardes et restauration
 
@@ -192,6 +201,8 @@ Sauvegarder avant toute mise à jour structurante.
   vérifier l’expéditeur et tester un envoi réel de recette.
 - Réaliser et chronométrer un exercice de restauration complet.
 - Vérifier une passkey sur Android et iPhone physiques.
+- Vérifier le scan caméra du QR de partage sur Android et iPhone physiques
+  (HTTPS, `BarcodeDetector`, arrêt caméra et repli saisie manuelle).
 - Prévoir le durcissement de l’accès à `/admin/*` (liste d’autorisation ou
   restriction réseau) selon le besoin.
 - Faire réaliser l’audit de sécurité externe et la revue juridique.

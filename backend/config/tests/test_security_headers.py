@@ -38,6 +38,20 @@ def test_admin_keeps_a_self_hosted_policy(client) -> None:
     assert response["Referrer-Policy"] == "no-referrer"
 
 
+def test_pwa_caddyfile_allows_camera_for_qr_scanning() -> None:
+    """The PWA may use its own camera for QR scans; other sensors stay blocked."""
+    from pathlib import Path
+
+    caddyfile = (Path(__file__).resolve().parents[3] / "frontend" / "Caddyfile").read_text(
+        encoding="utf-8"
+    )
+
+    assert (
+        'Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()"' in caddyfile
+    )
+    assert 'Permissions-Policy "camera=()' not in caddyfile
+
+
 def test_production_settings_enforce_transport_and_clickjacking() -> None:
     """Production sets HSTS, secure cookies, no-referrer and frame denial."""
     import json

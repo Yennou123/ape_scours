@@ -247,9 +247,13 @@ entrée standard, et client PostgreSQL 17 face à un serveur 16.
   le champ code, que le médecin valide lui-même. En cas d’API absente, de
   caméra indisponible ou d’accès refusé, la saisie manuelle du code reste
   disponible avec un message localisé.
-- La caméra exige HTTPS (ou localhost) et un navigateur prenant en charge
-  `BarcodeDetector` (Chromium/Android notamment). À vérifier sur appareils
-  physiques avant le pilote ; aucun test réel de caméra n’a été effectué.
+- La caméra exige HTTPS (ou localhost, contexte sécurisé) et un navigateur
+  prenant en charge `BarcodeDetector` (Chromium/Android notamment). Le
+  `Permissions-Policy` de Caddy autorise explicitement `camera=(self)` pour la
+  PWA ; microphone, géolocalisation et paiement restent bloqués.
+- À vérifier sur appareils physiques avant le pilote (procédure dans
+  `docs/deployment.md`) ; aucun test réel de caméra n’a été effectué dans
+  l’environnement de développement.
 
 ## 2. Passkey sur appareil physique
 
@@ -285,7 +289,11 @@ Le fichier `.github/workflows/ci.yml` lance :
 
 Le dépôt étant public, les exécutions sont consultables dans l’onglet Actions
 (`https://github.com/Yennou123/ape_scours/actions`). Le push initial et le push
-des tâches A à E ont abouti à un run `CI` réussi.
+des tâches A à E ont abouti à un run `CI` réussi. Sur le commit `2a2f3d8`
+(25 décembre 2026), le job frontend est vert et le job backend échoue
+uniquement à l’étape « Security scans » à cause de l’alerte `pillow` ci-dessous
+(toutes les autres étapes backend sont vertes, y compris PostgreSQL et
+`pytest`).
 
 ## 4. Compte fictif de la base de développement
 
@@ -307,13 +315,21 @@ Les sujets suivants restent nécessaires avant un pilote réel et ne peuvent pas
 
 ## 6. Alerte de dépendance en cours
 
-Au 22 décembre 2026, `pip-audit` signale `CVE-2026-137940`
+Au 25 décembre 2026, `pip-audit` signale `CVE-2026-137940`
 (`GHSA-rr9w-vmjp-9cg9`) dans `pillow 13.0.0`, dépendance transitive de
-`reportlab`. Aucune version corrigée n’est publiée à cette date.
+`reportlab`. Le correctif amont n’est pas encore publié : `13.0.0` reste la
+dernière version disponible sur PyPI, et `reportlab 5.2.0` exige toujours
+`pillow>=13.0.0`.
 
-- L’application n’importe pas `pillow` directement et n’utilise pas
-  `ImageMath` ; la génération PDF passe par `reportlab`.
+- La vulnérabilité ne se déclenche que si l’application exécute une division
+  ou un modulo `ImageMath` avec `-1` sur une image TIFF non fiable en mode `I`
+  (`INT32_MIN / -1` ou `% -1`). L’application n’importe pas `pillow`
+  directement, n’appelle pas `ImageMath` et ne décode aucune image non fiable
+  avec Pillow : la génération PDF passe par `reportlab` pour du texte et des QR
+  codes vectoriels. Vérifié par génération PDF : `PIL.ImageMath` n’est pas
+  chargé.
 - À surveiller : mettre à jour `pillow` dès qu’une version corrigée sort et
-  relancer `pip-audit` avant le pilote.
+  relancer `pip-audit` avant le pilote. Le contrôle reste actif dans la CI ;
+  il n’est pas désactivé par une exception.
 - Ne pas ajouter de nouvelle dépendance ni de nouveau usage d’images non
   fiables en attendant.
